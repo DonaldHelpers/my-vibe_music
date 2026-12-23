@@ -3,8 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#0b0b10">
   <title>Vibe Music</title>
-  <meta name="description" content="Музыкальный плеер: поиск зарубежной и русской музыки, синхронизированные тексты, эквалайзер и свои треки">
+  <meta name="description" content="Музыкальный плеер для ваших треков: обложки, синхронизированный текст, эквалайзер">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎵</text></svg>">
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -12,44 +13,31 @@
 
 <header class="topbar">
   <div class="brand"><span class="logo">♪</span><span><b>Vibe</b>Music</span></div>
-  <form id="search-form" class="search" role="search">
-    <input id="q" type="search" placeholder="Исполнитель, трек или альбом" autocomplete="off" enterkeyhint="search">
-    <select id="region" aria-label="Страна магазина">
-      <option value="all">Все страны</option>
-      <option value="RU">Россия</option>
-      <option value="US">Мир</option>
-    </select>
-  </form>
-  <button id="theme-btn" class="icon-btn" title="Тема оформления" aria-label="Сменить тему">◐</button>
+  <button id="theme-btn" class="icon-btn" aria-label="Сменить тему" title="Тема">◐</button>
 </header>
 
 <nav class="tabs" aria-label="Разделы">
-  <button class="tab active" data-view="search">Поиск</button>
+  <button class="tab active" data-view="library">Мои треки</button>
   <button class="tab" data-view="favorites">Избранное</button>
-  <button class="tab" data-view="uploads">Мои треки</button>
   <button class="tab" data-view="settings">Настройки</button>
 </nav>
 
 <main>
-  <section id="view-search" class="view active">
-    <div id="chips" class="chips"></div>
-    <p id="search-status" class="muted status"></p>
-    <div id="results" class="list"></div>
+  <section id="view-library" class="view active">
+    <label id="drop" class="drop">
+      <input id="file-input" type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.oga,.flac,.opus" multiple hidden>
+      <span class="drop-plus" aria-hidden="true">+</span>
+      <span class="drop-title">Добавить треки</span>
+      <span class="muted small">MP3, M4A, FLAC и другие. До 13 МБ и до 4 минут. Обложка и исполнитель подтянутся по названию файла.</span>
+    </label>
+    <div class="filter">
+      <input id="filter" type="search" placeholder="Поиск в моих треках" autocomplete="off">
+    </div>
+    <div id="library" class="list"></div>
   </section>
 
   <section id="view-favorites" class="view">
     <div id="favs" class="list"></div>
-  </section>
-
-  <section id="view-uploads" class="view">
-    <div id="upload-drop" class="drop">
-      <p class="drop-title">Добавьте свои треки</p>
-      <p class="muted small">Перетащите файлы сюда или выберите их. Ограничения: до 13 МБ и до 4 минут. Файлы хранятся только в этом браузере.</p>
-      <label class="btn primary">Выбрать файлы
-        <input id="file-input" type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.oga,.flac,.opus" multiple hidden>
-      </label>
-    </div>
-    <div id="uploads" class="list"></div>
   </section>
 
   <section id="view-settings" class="view">
@@ -72,17 +60,17 @@
         <p class="muted small">Если строки опережают или отстают от голоса, сдвиньте текст.</p>
       </div>
       <div class="set-row">
-        <label for="set-viz">Визуализатор звука</label>
+        <label for="set-viz">Визуализатор</label>
         <input id="set-viz" type="checkbox">
       </div>
       <div class="set-row col">
         <span>Данные</span>
         <div class="row-btns">
           <button id="clear-favs" class="btn">Очистить избранное</button>
-          <button id="clear-uploads" class="btn danger">Удалить мои треки</button>
+          <button id="clear-uploads" class="btn danger">Удалить все мои треки</button>
         </div>
       </div>
-      <p class="muted small credits">Поиск и обложки: iTunes Search API. Тексты: LRCLIB. Полные коммерческие треки не хранятся на сайте: поиск даёт 30-секундные превью, полную версию можно слушать в своих файлах.</p>
+      <p class="muted small">Файлы хранятся только в этом браузере. Обложки и исполнители ищутся в iTunes по названию файла, тексты берутся из LRCLIB.</p>
     </div>
   </section>
 </main>
@@ -91,34 +79,30 @@
   <div class="np">
     <button id="np-open" class="np-cover" aria-label="Открыть текст и очередь">
       <img id="np-img" alt="" hidden>
-      <div id="np-ph" class="cover-ph" hidden>♪</div>
+      <div id="np-ph" class="cover-ph">♪</div>
     </button>
     <div class="np-meta">
       <div id="np-title" class="np-title">Ничего не играет</div>
       <div id="np-artist" class="np-artist"></div>
     </div>
-    <button id="np-like" class="icon-btn fav" aria-label="В избранное">♥</button>
   </div>
-
-  <div class="controls">
-    <div class="btns">
-      <button id="shuffle" class="icon-btn" title="Перемешать" aria-label="Перемешать">⤮</button>
-      <button id="prev" class="icon-btn" title="Назад" aria-label="Назад">⏮</button>
-      <button id="play" class="play-btn" aria-label="Играть">▶</button>
-      <button id="next" class="icon-btn" title="Вперёд" aria-label="Вперёд">⏭</button>
-      <button id="repeat" class="icon-btn" title="Повтор" aria-label="Повтор">↻</button>
-    </div>
-    <div class="seekrow">
-      <span id="t-now">0:00</span>
-      <input id="seek" type="range" min="0" max="0" step="0.1" value="0" aria-label="Перемотка">
-      <span id="t-dur">0:00</span>
-    </div>
+  <div class="btns">
+    <button id="prev" class="icon-btn" aria-label="Назад">⏮</button>
+    <button id="play" class="play-btn" aria-label="Играть">▶</button>
+    <button id="next" class="icon-btn" aria-label="Вперёд">⏭</button>
   </div>
-
+  <div class="seekrow">
+    <span id="t-now">0:00</span>
+    <input id="seek" type="range" min="0" max="0" step="0.1" value="0" aria-label="Перемотка">
+    <span id="t-dur">0:00</span>
+  </div>
   <div class="extras">
-    <button id="btn-lyrics" class="icon-btn" title="Текст" aria-label="Текст песни">Aa</button>
-    <button id="btn-queue" class="icon-btn" title="Очередь" aria-label="Очередь">☰</button>
-    <button id="btn-eq" class="icon-btn" title="Эквалайзер" aria-label="Эквалайзер">⎍</button>
+    <button id="np-like" class="icon-btn fav" aria-label="В избранное">♥</button>
+    <button id="btn-lyrics" class="icon-btn" aria-label="Текст песни">Aa</button>
+    <button id="btn-queue" class="icon-btn" aria-label="Очередь">☰</button>
+    <button id="btn-eq" class="icon-btn" aria-label="Эквалайзер">⎍</button>
+    <button id="shuffle" class="icon-btn" aria-label="Перемешать">⤮</button>
+    <button id="repeat" class="icon-btn" aria-label="Повтор">↻</button>
     <input id="volume" type="range" min="0" max="1" step="0.01" value="0.9" aria-label="Громкость">
   </div>
 </footer>
@@ -135,7 +119,7 @@
     <div id="sheet-lyrics" class="pane">
       <div class="sheet-cover">
         <img id="sheet-cover-img" alt="" hidden>
-        <div id="sheet-cover-ph" class="cover-ph" hidden>♪</div>
+        <div id="sheet-cover-ph" class="cover-ph">♪</div>
       </div>
       <canvas id="viz" class="viz"></canvas>
       <div id="lyrics-box" class="lyrics"></div>
@@ -164,7 +148,6 @@
       <span id="eq-preamp-val" class="db">0 дБ</span>
     </label>
     <div id="eq-bands" class="bands"></div>
-    <p id="eq-note" class="muted small"></p>
   </div>
 </div>
 
