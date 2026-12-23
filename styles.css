@@ -156,15 +156,16 @@ html[data-theme="light"] .full::after { background: linear-gradient(180deg, rgba
 .lyric { margin: 0 0 18px; font-size: 24px; font-weight: 700; line-height: 1.25; cursor: pointer; }
 .lyric span { color: var(--muted); transition: color .25s ease; }
 .lyric.active span { color: var(--text); }
+.lyric.past span { opacity: .6; }
 /* индикатор: три точки в паузе и обратный отсчёт перед строкой, как в VK */
 .intro { flex: none; height: 44px; display: flex; align-items: center; justify-content: center; }
 .intro[hidden] { display: none !important; }
 .dots { display: inline-flex; gap: 6px; }
-.dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--text); opacity: .3; animation: blink 1.2s infinite; }
-.dots i:nth-child(2) { animation-delay: .2s; }
-.dots i:nth-child(3) { animation-delay: .4s; }
-@keyframes blink { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
-.count { font-size: 28px; font-weight: 700; color: var(--text); }
+.dots i { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); opacity: .35;
+  transition: background .3s ease, opacity .3s ease, transform .3s ease; }
+.dots i.on { background: var(--text); opacity: 1; transform: scale(1.15); }
+.count { font-size: 30px; font-weight: 700; color: var(--text); animation: pop .5s cubic-bezier(.2, .9, .3, 1.2); }
+@keyframes pop { 0% { transform: scale(.4); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
 .plain p { margin: 0 0 10px; color: var(--muted); font-size: 16px; }
 /* режим текста: компактная шапка, текст на весь экран */
 .compact { display: none; align-items: center; gap: 10px; }

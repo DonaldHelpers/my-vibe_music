@@ -677,7 +677,13 @@ function setIntro(s) {
   const el = $('#lyrics-intro');
   if (!s) { el.hidden = true; el.innerHTML = ''; return; }
   el.hidden = false;
-  el.innerHTML = s === 'dots' ? '<span class="dots"><i></i><i></i><i></i></span>' : `<span class="count">${s}</span>`;
+  if (s[0] === 'd') {
+    // s = 'd1'..'d3': сколько точек уже «заполнено»
+    const n = +s[1];
+    el.innerHTML = `<span class="dots">${[0, 1, 2].map((k) => `<i class="${k < n ? 'on' : ''}"></i>`).join('')}</span>`;
+  } else {
+    el.innerHTML = `<span class="count">${s.slice(1)}</span>`;
+  }
 }
 
 function lyricsTick(time) {
@@ -697,13 +703,17 @@ function lyricsTick(time) {
     if (i >= 0 && !$('#pane-lyrics').hidden) scrollLyricIntoView(lyr.els[i].parentElement);
   }
   // индикатор: интро до первой строки, паузы между куплетами
+  // точки заполняются по мере приближения строки; за 3 секунды — отсчёт 3-2-1
+  const dotsFor = (f) => 'd' + Math.min(3, Math.floor(clamp(f, 0, 1) * 3) + 1);
   let intro = '';
   if (i === -1) {
     const rem = L[0].t - t;
-    if (rem > 3.5) intro = 'dots';
-    else if (rem > 0) intro = String(Math.ceil(rem));
+    if (rem <= 0) intro = '';
+    else if (rem <= 3.5) intro = 'c' + Math.ceil(rem);
+    else intro = dotsFor(t / Math.max(0.1, L[0].t));
   } else if (L[i + 1] && L[i + 1].t - L[i].t > 8 && t - L[i].t > 4) {
-    intro = 'dots';
+    const f = (t - L[i].t) / (L[i + 1].t - L[i].t);
+    intro = L[i + 1].t - t <= 3.5 ? 'c' + Math.ceil(L[i + 1].t - t) : dotsFor(f);
   }
   setIntro(intro);
 }
