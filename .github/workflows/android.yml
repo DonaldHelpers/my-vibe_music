@@ -31,6 +31,7 @@ jobs:
 
       - name: App icon
         run: |
+          command -v magick >/dev/null 2>&1 || command -v convert >/dev/null 2>&1 || (sudo apt-get update -y && sudo apt-get install -y imagemagick)
           RES=android/app/src/main/res
           if command -v magick >/dev/null 2>&1; then IM="magick"; else IM="convert"; fi
           # убираем адаптивную иконку по умолчанию, чтобы использовалась наша картинка
