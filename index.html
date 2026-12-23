@@ -9,6 +9,39 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+<div id="intro" aria-hidden="true"><div class="intro-bars"><i></i><i></i><i></i><i></i><i></i></div></div>
+<script>
+// Заставка: полоски-волны собираются в логотип
+(() => {
+  const el = document.getElementById('intro');
+  if (!el) return;
+  const bars = [...el.querySelectorAll('i')];
+  const L = [0, 43.2, 87, 130.5, 174];   // итоговые позиции полосок логотипа
+  const H = [52.4, 103, 160, 103, 52.4]; // итоговые высоты
+  const WAVE = 900, GATHER = 800;
+  const t0 = performance.now();
+  const startX = (i) => 87 + (i - 2) * 30;
+  const waveH = (t, i) => 30 + 100 * Math.abs(Math.sin(t / 150 + i * 1.1));
+  const ease = (k) => (k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2);
+  function frame(now) {
+    const t = now - t0;
+    bars.forEach((b, i) => {
+      if (t < WAVE) {
+        b.style.height = waveH(t, i) + 'px';
+        b.style.left = startX(i) + 'px';
+      } else {
+        const e = ease(Math.min(1, (t - WAVE) / GATHER));
+        const h0 = waveH(WAVE, i), x0 = startX(i);
+        b.style.height = (h0 + (H[i] - h0) * e) + 'px';
+        b.style.left = (x0 + (L[i] - x0) * e) + 'px';
+      }
+    });
+    if (t < WAVE + GATHER) requestAnimationFrame(frame);
+    else setTimeout(() => { el.classList.add('gone'); setTimeout(() => el.remove(), 500); }, 250);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
 
 <header class="topbar">
   <h1>Мои треки · тест</h1>

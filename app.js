@@ -570,7 +570,33 @@ function frame() {
   if (!audio.paused) raf = requestAnimationFrame(frame);
 }
 
+/* ================= Фон и экран блокировки (только в APK) ================= */
+const isNative = () => !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+function nativeCall(plugin, method, opts) {
+  const c = window.Capacitor;
+  if (!c) return;
+  try {
+    const p = typeof c.nativePromise === 'function'
+      ? c.nativePromise(plugin, method, opts)
+      : c.Plugins && c.Plugins[plugin] && c.Plugins[plugin][method](opts);
+    if (p && p.catch) p.catch(() => {});
+  } catch { /* ignore */ }
+}
+// служба с уведомлением держит звук при выключенном экране
+function syncBackground(playing) {
+  if (!isNative()) return;
+  if (playing && P.cur) nativeCall('Playback', 'start', { title: P.cur.title || '', artist: P.cur.artist || '' });
+  else if (!playing) nativeCall('Playback', 'stop');
+}
+// Chrome приостанавливает AudioContext в фоне — возвращаем его, когда играет
+function resumeAudioCtx() {
+  if (ac && ac.state === 'suspended' && !audio.paused) ac.resume().catch(() => {});
+}
+document.addEventListener('visibilitychange', resumeAudioCtx);
+
 function onPlayState(playing) {
+  syncBackground(playing);
+  if (playing) resumeAudioCtx();
   const icon = playing ? 'pause' : 'play';
   setIcon($('#play'), icon);
   setIcon($('#mini-play'), icon);

@@ -142,6 +142,169 @@ jobs:
           print('native installer added')
           PY
 
+      - name: Background playback and dark splash
+        run: |
+          RES=android/app/src/main/res
+          P=android/app/src/main/java/ru/vibemusic/app
+          mkdir -p "$P"
+          cat > "$P/PlaybackService.java" <<'JAVA'
+          package ru.vibemusic.app;
+
+          import android.app.Notification;
+          import android.app.NotificationChannel;
+          import android.app.NotificationManager;
+          import android.app.PendingIntent;
+          import android.app.Service;
+          import android.content.Intent;
+          import android.content.pm.ServiceInfo;
+          import android.os.Build;
+          import android.os.IBinder;
+          import android.os.PowerManager;
+          import androidx.core.app.NotificationCompat;
+
+          // Держит приложение активным, пока играет музыка (экран выключен или приложение свёрнуто)
+          public class PlaybackService extends Service {
+              static final String CH = "playback";
+              static volatile boolean active = false;
+              private PowerManager.WakeLock wake;
+
+              @Override
+              public void onCreate() {
+                  super.onCreate();
+                  NotificationChannel ch = new NotificationChannel(CH, "Воспроизведение", NotificationManager.IMPORTANCE_LOW);
+                  getSystemService(NotificationManager.class).createNotificationChannel(ch);
+              }
+
+              @Override
+              public int onStartCommand(Intent intent, int flags, int startId) {
+                  if (intent != null && "stop".equals(intent.getAction())) {
+                      active = false;
+                      if (wake != null && wake.isHeld()) wake.release();
+                      stopForeground(true);
+                      stopSelf();
+                      return START_NOT_STICKY;
+                  }
+                  String title = intent != null && intent.getStringExtra("title") != null ? intent.getStringExtra("title") : "Vibe Music";
+                  String artist = intent != null && intent.getStringExtra("artist") != null ? intent.getStringExtra("artist") : "";
+                  Intent open = getPackageManager().getLaunchIntentForPackage(getPackageName());
+                  PendingIntent pi = PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE);
+                  Notification n = new NotificationCompat.Builder(this, CH)
+                      .setSmallIcon(android.R.drawable.ic_media_play)
+                      .setContentTitle(title)
+                      .setContentText(artist)
+                      .setContentIntent(pi)
+                      .setOngoing(true)
+                      .setSilent(true)
+                      .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
+                      .build();
+                  if (Build.VERSION.SDK_INT >= 29) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+                  else startForeground(1, n);
+                  active = true;
+                  if (wake == null) wake = ((PowerManager) getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "vibe:playback");
+                  if (!wake.isHeld()) wake.acquire(4 * 60 * 60 * 1000L);
+                  return START_NOT_STICKY;
+              }
+
+              @Override
+              public void onDestroy() {
+                  active = false;
+                  if (wake != null && wake.isHeld()) wake.release();
+                  super.onDestroy();
+              }
+
+              @Override
+              public IBinder onBind(Intent intent) { return null; }
+          }
+          JAVA
+          cat > "$P/PlaybackPlugin.java" <<'JAVA'
+          package ru.vibemusic.app;
+
+          import android.content.Intent;
+          import androidx.core.content.ContextCompat;
+          import com.getcapacitor.Plugin;
+          import com.getcapacitor.PluginCall;
+          import com.getcapacitor.PluginMethod;
+          import com.getcapacitor.annotation.CapacitorPlugin;
+
+          @CapacitorPlugin(name = "Playback")
+          public class PlaybackPlugin extends Plugin {
+              @PluginMethod
+              public void start(PluginCall call) {
+                  try {
+                      Intent i = new Intent(getContext(), PlaybackService.class);
+                      i.putExtra("title", call.getString("title", "Vibe Music"));
+                      i.putExtra("artist", call.getString("artist", ""));
+                      ContextCompat.startForegroundService(getContext(), i);
+                  } catch (Exception ignored) { }
+                  call.resolve();
+              }
+
+              @PluginMethod
+              public void stop(PluginCall call) {
+                  try {
+                      Intent i = new Intent(getContext(), PlaybackService.class);
+                      i.setAction("stop");
+                      getContext().startService(i);
+                  } catch (Exception ignored) { }
+                  call.resolve();
+              }
+          }
+          JAVA
+          cat > "$P/MainActivity.java" <<'JAVA'
+          package ru.vibemusic.app;
+
+          import android.os.Bundle;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  registerPlugin(ApkInstallerPlugin.class);
+                  registerPlugin(PlaybackPlugin.class);
+                  super.onCreate(savedInstanceState);
+              }
+
+              @Override
+              protected void onPause() {
+                  super.onPause();
+                  // при свёрнутом приложении не даём WebView остановить звук, пока играет служба
+                  if (PlaybackService.active && getBridge() != null) getBridge().getWebView().onResume();
+              }
+          }
+          JAVA
+          python3 - <<'PY'
+          import re
+          p = 'android/app/src/main/AndroidManifest.xml'
+          s = open(p, encoding='utf-8').read()
+          perms = ('<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />'
+                   '<uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />'
+                   '<uses-permission android:name="android.permission.WAKE_LOCK" />'
+                   '<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />')
+          s = re.sub(r'(<manifest[^>]*>)', r'\1\n    ' + perms, s, count=1)
+          svc = '<service android:name=".PlaybackService" android:exported="false" android:foregroundServiceType="mediaPlayback" />'
+          assert '</application>' in s
+          s = s.replace('</application>', svc + '\n    </application>', 1)
+          open(p, 'w', encoding='utf-8').write(s)
+          print('playback service added')
+          PY
+          python3 - <<'PY'
+          import re
+          p = 'android/app/src/main/res/values/styles.xml'
+          s = open(p, encoding='utf-8').read()
+          items = '<item name="windowSplashScreenBackground">#0b0b0d</item><item name="windowSplashScreenAnimatedIcon">@drawable/splash_logo</item>'
+          s, n = re.subn(r'(<style name="AppTheme\.NoActionBarLaunch"[^>]*>)', lambda m: m.group(1) + items, s, count=1)
+          open(p, 'w', encoding='utf-8').write(s)
+          print('splash styles patched:', n)
+          PY
+          command -v magick >/dev/null 2>&1 || command -v convert >/dev/null 2>&1 || (sudo apt-get update -y && sudo apt-get install -y imagemagick)
+          if command -v magick >/dev/null 2>&1; then IM="magick"; else IM="convert"; fi
+          $IM assets/icon.png -resize 400x400 "$RUNNER_TEMP/logo.png"
+          mkdir -p "$RES/drawable-nodpi"
+          cp "$RUNNER_TEMP/logo.png" "$RES/drawable-nodpi/splash_logo.png"
+          for f in $(find "$RES" -name splash.png); do
+            $IM -size 1080x1920 xc:'#0b0b0d' "$RUNNER_TEMP/logo.png" -gravity center -composite "$f"
+          done
+
       - name: Sync Capacitor
         run: npx cap sync android
 
