@@ -1,9 +1,5 @@
 {
   "appId": "ru.vibemusic.app",
   "appName": "Vibe Music",
-  "webDir": "www",
-  "server": {
-    "url": "https://my-vibe-music-gleboriy90-9335.vercel.app",
-    "cleartext": false
-  }
+  "webDir": "www"
 }

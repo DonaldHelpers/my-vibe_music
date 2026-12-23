@@ -35,6 +35,11 @@ jobs:
           sed -i -E "s/versionCode [0-9]+/versionCode ${GITHUB_RUN_NUMBER}/; s/versionName \"[^\"]*\"/versionName \"${VN}\"/" android/app/build.gradle
           echo "VN=${VN}" >> "$GITHUB_ENV"
 
+      - name: Copy app files into the APK
+        run: |
+          mkdir -p www
+          cp index.html app.js styles.css updater.js www/
+
       - name: Sync Capacitor
         run: npx cap sync android
 
