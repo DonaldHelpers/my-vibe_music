@@ -11,12 +11,18 @@
 <body>
 
 <header class="topbar">
-  <h1>Музыка</h1>
-  <label class="icon-btn" aria-label="Добавить треки" title="Добавить">
+  <h1>Мои треки</h1>
+  <label class="icon-btn" title="Добавить" aria-label="Добавить треки">
     <input id="file-input" type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.oga,.flac,.opus" multiple hidden>
     <i data-lucide="plus"></i>
   </label>
 </header>
+
+<div id="notice" class="notice" hidden>
+  <span id="notice-text"></span>
+  <button id="notice-play" class="notice-btn">Слушать</button>
+  <button id="notice-x" class="icon-btn small" aria-label="Закрыть"><i data-lucide="x"></i></button>
+</div>
 
 <nav class="tabs" aria-label="Разделы">
   <button class="tab active" data-view="library" aria-label="Треки" title="Треки"><i data-lucide="music"></i></button>
@@ -55,10 +61,6 @@
       <input id="set-offset" type="range" min="-3" max="3" step="0.1" value="0" aria-label="Сдвиг текста">
     </div>
     <div class="set">
-      <span>Визуализатор</span>
-      <input id="set-viz" type="checkbox" aria-label="Визуализатор">
-    </div>
-    <div class="set">
       <span>Очистить избранное</span>
       <button id="clear-favs" class="icon-btn" aria-label="Очистить избранное" title="Очистить избранное"><i data-lucide="eraser"></i></button>
     </div>
@@ -69,58 +71,82 @@
   </section>
 </main>
 
-<footer id="player" class="player">
-  <div class="np">
-    <button id="np-open" class="np-cover" aria-label="Текст и очередь">
-      <img id="np-img" alt="" hidden>
-      <span id="np-ph" class="ph"><i data-lucide="music"></i></span>
-    </button>
-    <div class="np-meta">
-      <div id="np-title" class="np-title"></div>
-      <div id="np-artist" class="np-artist"></div>
-    </div>
-  </div>
-  <div class="btns">
-    <button id="prev" class="icon-btn" aria-label="Назад"><i data-lucide="skip-back"></i></button>
-    <button id="play" class="play-btn" aria-label="Играть"><i data-lucide="play"></i></button>
-    <button id="next" class="icon-btn" aria-label="Вперёд"><i data-lucide="skip-forward"></i></button>
-  </div>
-  <div class="seekrow">
-    <span id="t-now">0:00</span>
-    <input id="seek" type="range" min="0" max="0" step="0.1" value="0" aria-label="Перемотка">
-    <span id="t-dur">0:00</span>
-  </div>
-  <div class="extras">
-    <button id="np-like" class="icon-btn" aria-label="В избранное"><i data-lucide="heart"></i></button>
-    <button id="btn-lyrics" class="icon-btn" aria-label="Текст"><i data-lucide="mic"></i></button>
-    <button id="btn-queue" class="icon-btn" aria-label="Очередь"><i data-lucide="list-music"></i></button>
-    <button id="btn-eq" class="icon-btn" aria-label="Эквалайзер"><i data-lucide="sliders-horizontal"></i></button>
-    <button id="shuffle" class="icon-btn" aria-label="Перемешать"><i data-lucide="shuffle"></i></button>
-    <button id="repeat" class="icon-btn" aria-label="Повтор"><i data-lucide="repeat"></i></button>
-    <input id="volume" type="range" min="0" max="1" step="0.01" value="0.9" aria-label="Громкость">
-  </div>
-</footer>
+<!-- мини-плеер -->
+<div id="mini" class="mini" hidden>
+  <button id="mini-open" class="mini-main" aria-label="Открыть плеер">
+    <span class="cover-sm">
+      <img id="mini-img" alt="" hidden>
+      <span id="mini-ph" class="ph"><i data-lucide="music"></i></span>
+    </span>
+    <span class="mini-meta">
+      <span id="mini-title" class="title"></span>
+      <span id="mini-artist" class="sub"></span>
+    </span>
+  </button>
+  <button id="mini-play" class="icon-btn" aria-label="Играть"><i data-lucide="play"></i></button>
+  <button id="mini-next" class="icon-btn" aria-label="Вперёд"><i data-lucide="skip-forward"></i></button>
+  <div class="mini-bar"><i id="mini-progress"></i></div>
+</div>
 
-<aside id="sheet" class="sheet" hidden>
-  <div class="sheet-head">
-    <div class="seg">
-      <button data-sheet="lyrics" class="active" aria-label="Текст" title="Текст"><i data-lucide="mic"></i></button>
-      <button data-sheet="queue" aria-label="Очередь" title="Очередь"><i data-lucide="list-music"></i></button>
+<!-- полноэкранный плеер -->
+<section id="full" class="full" hidden aria-label="Плеер">
+  <img id="full-bg" class="full-bg" alt="" hidden>
+  <div class="full-inner">
+    <div class="full-top">
+      <button id="full-close" class="icon-btn" aria-label="Свернуть"><i data-lucide="chevron-down"></i></button>
+      <div class="full-top-text">
+        <span class="eyebrow">Плейлист</span>
+        <span class="eyebrow-strong">Мои треки</span>
+      </div>
+      <span class="spacer"></span>
     </div>
-    <button id="sheet-close" class="icon-btn" aria-label="Закрыть"><i data-lucide="x"></i></button>
-  </div>
-  <div id="sheet-lyrics" class="pane">
-    <div class="sheet-cover">
-      <img id="sheet-cover-img" alt="" hidden>
-      <span id="sheet-cover-ph" class="ph"><i data-lucide="music"></i></span>
+
+    <div class="full-cover">
+      <img id="full-img" alt="" hidden>
+      <span id="full-ph" class="ph"><i data-lucide="music"></i></span>
     </div>
-    <canvas id="viz" class="viz"></canvas>
-    <div id="lyrics-box" class="lyrics"></div>
+
+    <div class="full-info">
+      <div class="full-texts">
+        <div id="full-title" class="full-title"></div>
+        <div id="full-artist" class="full-artist"></div>
+      </div>
+      <button id="full-like" class="icon-btn round" aria-label="В избранное"><i data-lucide="heart"></i></button>
+    </div>
+
+    <div class="pills">
+      <button id="full-download" class="pill"><i data-lucide="download"></i><span>Скачать</span></button>
+      <button id="full-lyrics" class="pill"><i data-lucide="mic"></i><span>Текст</span></button>
+      <button id="full-eq" class="pill"><i data-lucide="sliders-horizontal"></i><span>Эквалайзер</span></button>
+    </div>
+
+    <div class="progress">
+      <input id="seek" type="range" min="0" max="0" step="0.1" value="0" aria-label="Перемотка">
+      <div class="times"><span id="t-now">0:00</span><span id="t-dur">0:00</span></div>
+    </div>
+
+    <div class="controls">
+      <button id="shuffle" class="icon-btn" aria-label="Перемешать"><i data-lucide="shuffle"></i></button>
+      <button id="prev" class="icon-btn big" aria-label="Назад"><i data-lucide="skip-back"></i></button>
+      <button id="play" class="play-btn" aria-label="Играть"><i data-lucide="play"></i></button>
+      <button id="next" class="icon-btn big" aria-label="Вперёд"><i data-lucide="skip-forward"></i></button>
+      <button id="repeat" class="icon-btn" aria-label="Повтор"><i data-lucide="repeat"></i></button>
+    </div>
+
+    <div class="sheet">
+      <div class="sheet-tabs" role="tablist">
+        <button data-pane="queue" class="active" role="tab">Очередь</button>
+        <button data-pane="lyrics" role="tab">Текст</button>
+      </div>
+      <div id="pane-lyrics" class="pane" hidden>
+        <div id="lyrics" class="lyrics"></div>
+      </div>
+      <div id="pane-queue" class="pane">
+        <div id="queue-list" class="list"></div>
+      </div>
+    </div>
   </div>
-  <div id="sheet-queue" class="pane" hidden>
-    <div id="queue-list" class="list"></div>
-  </div>
-</aside>
+</section>
 
 <div id="eq-modal" class="modal" hidden>
   <div class="modal-card">
