@@ -320,11 +320,25 @@ async function audiusSearch(q) {
 
 // Новинки Audius: показываются, когда строка поиска пустая
 async function audiusNew() {
-  const r = await fetch(`${AUDIUS}/tracks/best_new_releases?${new URLSearchParams({ limit: '20', app_name: AUDIUS_APP })}`);
-  if (!r.ok) throw new Error('HTTP ' + r.status);
-  const j = await r.json();
-  const d = j.data;
-  return toTracks(Array.isArray(d) ? d : (d && Array.isArray(d.tracks) ? d.tracks : []));
+  const qs = new URLSearchParams({ limit: '20', app_name: AUDIUS_APP });
+  // сначала новинки, если адрес не работает или пусто — популярное
+  const sources = [
+    { path: '/tracks/best_new_releases', label: 'Новинки на VM' },
+    { path: '/tracks/trending', label: 'В тренде на VM' },
+  ];
+  let lastErr = new Error('empty');
+  for (const s of sources) {
+    try {
+      const r = await fetch(`${AUDIUS}${s.path}?${qs}`);
+      if (!r.ok) { lastErr = new Error('HTTP ' + r.status); continue; }
+      const j = await r.json();
+      const d = j.data;
+      const arr = Array.isArray(d) ? d : (d && Array.isArray(d.tracks) ? d.tracks : []);
+      const list = toTracks(arr);
+      if (list.length) return { list, label: s.label };
+    } catch (e) { lastErr = e; }
+  }
+  throw lastErr;
 }
 
 function toTracks(items) {
@@ -349,16 +363,17 @@ async function loadNewReleases() {
   const box = $('#audius'), head = $('#audius-title');
   if (!newCache) {
     try { newCache = await audiusNew(); }
-    catch {
+    catch (e) {
+      const why = String(e && e.message).startsWith('HTTP') ? e.message : 'нет связи с сервером';
       head.hidden = false;
-      head.textContent = 'Новинки: нет связи с сервером';
+      head.textContent = 'Новинки: ' + why;
       box._list = []; box.innerHTML = '';
       return;
     }
   }
   head.hidden = false;
-  head.textContent = 'Новинки на VM';
-  renderList(box, newCache);
+  head.textContent = newCache.label;
+  renderList(box, newCache.list);
 }
 function searchAudius(q) {
   clearTimeout(auditTimer);
