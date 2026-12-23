@@ -378,6 +378,8 @@ const P = { cur: null, list: [], idx: -1, repeat: 'off', shuffle: false };
 
 // Web Audio: эквалайзер. Треки свои, CORS не мешает.
 let ac = null, preGain = null, filters = [];
+let mainGain = null;           // громкость основного трека (для сведения)
+let fading = null;             // уходящий трек при сведении
 
 function ensureAudio() {
   if (!ac) {
@@ -393,7 +395,9 @@ function ensureAudio() {
       b.Q.value = 1.1;
       return b;
     });
-    srcNode.connect(preGain);
+    mainGain = ac.createGain();
+    srcNode.connect(mainGain);
+    mainGain.connect(preGain);
     let node = preGain;
     filters.forEach((f) => { node.connect(f); node = f; });
     node.connect(ac.destination);
@@ -422,6 +426,8 @@ audio.addEventListener('error', () => { if (P.cur) toast('Не удалось о
 function loadAndPlay(t) {
   P.cur = t;
   try { ensureAudio(); } catch { /* без эквалайзера */ }
+  stopFade();
+  resetMainGain();
   audio.src = t.src;
   audio.play().catch(() => {});
   onTrackChanged();
@@ -528,7 +534,51 @@ function tick() {
   $('#t-now').textContent = fmt(t);
   $('#t-dur').textContent = fmt(d);
   $('#mini-progress').style.width = d ? (t / d * 100) + '%' : '0%';
+  maybeCrossfade();
   lyricsTick(t);
+}
+
+/* ================= Сведение треков ================= */
+const XF = 4; // секунд перехода: уходящий трек гаснет, следующий нарастает
+function stopFade() {
+  if (!fading) return;
+  clearTimeout(fading.timer);
+  try { fading.el.pause(); fading.el.removeAttribute('src'); fading.el.load(); } catch { /* ignore */ }
+  fading = null;
+}
+function resetMainGain() {
+  if (!mainGain || !ac) return;
+  mainGain.gain.cancelScheduledValues(ac.currentTime);
+  mainGain.gain.setValueAtTime(1, ac.currentTime);
+}
+function maybeCrossfade() {
+  if (!ac || !mainGain || !preGain || !P.cur || audio.paused || fading) return;
+  const d = audio.duration;
+  if (!isFinite(d) || d < XF * 3 || d - audio.currentTime > XF || P.repeat === 'one') return;
+  const n = nextIndex(true);
+  if (n < 0 || n === P.idx) return;
+  const now = ac.currentTime;
+  // уходящий трек продолжает играть отдельно и тихо гаснет
+  const old = new Audio();
+  old.src = audio.src;
+  old.volume = audio.volume;
+  old.currentTime = audio.currentTime;
+  const g = ac.createGain();
+  ac.createMediaElementSource(old).connect(g);
+  g.connect(preGain);
+  g.gain.setValueAtTime(1, now);
+  g.gain.linearRampToValueAtTime(0, now + XF);
+  old.play().catch(() => {});
+  fading = { el: old, timer: setTimeout(stopFade, XF * 1000 + 300) };
+  // следующий трек стартует тихо и нарастает
+  P.idx = n;
+  P.cur = P.list[n];
+  audio.src = P.cur.src;
+  audio.play().catch(() => {});
+  mainGain.gain.cancelScheduledValues(now);
+  mainGain.gain.setValueAtTime(0, now);
+  mainGain.gain.linearRampToValueAtTime(1, now + XF);
+  onTrackChanged();
 }
 
 function setCover(img, ph, t, key = 'cover') {
@@ -663,36 +713,61 @@ function parseLrc(text) {
   return out.sort((a, b) => a.t - b.t);
 }
 
+// запрос к LRCLIB; при ошибке сети — null
+async function lrcFetch(kind, params) {
+  try {
+    const r = await fetch(`https://lrclib.net/api/${kind}?${new URLSearchParams(params)}`);
+    return r.ok ? await r.json() : null;
+  } catch { return null; }
+}
+
+// Запасной вариант, если синхронизированного текста нет: строки распределяются по длительности трека
+function estimateSync(plain, dur) {
+  const lines = plain.split(/\r?\n/).map((s) => s.trim());
+  if (!dur || lines.every((s) => !s)) return [];
+  const weights = lines.map((s) => (s ? Math.max(4, s.length) : 2));
+  const total = weights.reduce((a, b) => a + b, 0);
+  const intro = Math.min(12, dur * 0.1);
+  const outro = Math.min(6, dur * 0.05);
+  const span = Math.max(1, dur - intro - outro);
+  let acc = 0;
+  return lines.map((text, i) => {
+    const t = intro + span * (acc / total);
+    acc += weights[i];
+    return { t, text };
+  });
+}
+
 async function getLyrics(t) {
   if (lyrCache.has(t.id)) return lyrCache.get(t.id);
   const dur = Math.round(t.duration || 0);
-  let data = null;
-  if (t.artist) {
-    try {
-      const qs = new URLSearchParams({
-        track_name: t.title,
-        artist_name: t.artist,
-        ...(dur ? { duration: String(dur) } : {}),
-      });
-      const r = await fetch('https://lrclib.net/api/get?' + qs);
-      if (r.ok) data = await r.json();
-    } catch { /* пробуем поиск */ }
+  const title = t.title || '';
+  const artist = t.artist || '';
+  // название без скобок и хвоста «feat.» — ещё один шанс найти запись
+  const cleanTitle = title.replace(/\s*\([^)]*\)|\s*\[[^\]]*\]/g, '').replace(/\s+(feat|ft)\.?\s.*$/i, '').trim() || title;
+  const steps = [];
+  if (artist) steps.push(['get', { track_name: title, artist_name: artist, ...(dur ? { duration: String(dur) } : {}) }]);
+  steps.push(['search', { track_name: title, ...(artist ? { artist_name: artist } : {}) }]);
+  if (cleanTitle !== title) steps.push(['search', { track_name: cleanTitle, ...(artist ? { artist_name: artist } : {}) }]);
+  steps.push(['search', { track_name: cleanTitle }]);
+
+  // сразу перебираем варианты, пока не найдём версию с таймкодами
+  let synced = null;
+  let plain = '';
+  for (const [kind, params] of steps) {
+    const data = await lrcFetch(kind, params);
+    const arr = kind === 'get' ? (data ? [data] : []) : Array.isArray(data) ? data : [];
+    const hit = arr.find((x) => x.syncedLyrics);
+    if (hit) { synced = hit; break; }
+    if (!plain) plain = (arr.find((x) => x.plainLyrics) || {}).plainLyrics || '';
   }
-  // если точная запись без таймкодов — ищем синхронизированную версию в поиске
-  if (!data || !data.syncedLyrics) {
-    try {
-      const qs = new URLSearchParams({ track_name: t.title, ...(t.artist ? { artist_name: t.artist } : {}) });
-      const r = await fetch('https://lrclib.net/api/search?' + qs);
-      const arr = r.ok ? await r.json() : [];
-      const synced = arr.find((x) => x.syncedLyrics);
-      if (synced) data = synced;
-      else if (!data) data = arr[0] || null;
-    } catch { /* оставляем то, что уже нашли */ }
-  }
-  const res = data
-    ? { synced: data.syncedLyrics ? parseLrc(data.syncedLyrics) : [], plain: data.plainLyrics || '' }
-    : { synced: [], plain: '' };
-  lyrCache.set(t.id, res);
+  const durSec = t.duration || (P.cur === t && isFinite(audio.duration) ? audio.duration : 0);
+  let res;
+  if (synced) res = { synced: parseLrc(synced.syncedLyrics), plain: synced.plainLyrics || '', estimated: false };
+  else if (plain) res = { synced: estimateSync(plain, durSec), plain, estimated: true };
+  else res = { synced: [], plain: '', estimated: false };
+  // не кэшируем вариант без таймкодов, если длительность ещё неизвестна
+  if (res.synced.length || !plain || durSec) lyrCache.set(t.id, res);
   return res;
 }
 
@@ -756,19 +831,20 @@ function lyricsTick(time) {
     });
     if (i >= 0 && !$('#pane-lyrics').hidden) scrollLyricIntoView(lyr.els[i].parentElement);
   }
-  // индикатор: интро до первой строки, паузы между куплетами
-  // точки заполняются по мере приближения строки; за 3 секунды — отсчёт 3-2-1
-  const dotsFor = (f) => 'd' + Math.min(3, Math.floor(clamp(f, 0, 1) * 3) + 1);
+  // индикатор как во ВК: точки заполняются на протяжении паузы,
+  // за 3 секунды до строки — отсчёт 3-2-1, каждая цифра ровно секунду
+  const COUNT = 3;
+  const introFor = (from, to) => {
+    const rem = to - t;
+    if (rem <= 0) return '';
+    if (rem <= COUNT) return 'c' + Math.ceil(rem);
+    const span = to - COUNT - from;
+    const f = span > 0 ? (t - from) / span : 1;
+    return 'd' + (Math.min(2, Math.floor(clamp(f, 0, 0.999) * 3)) + 1);
+  };
   let intro = '';
-  if (i === -1) {
-    const rem = L[0].t - t;
-    if (rem <= 0) intro = '';
-    else if (rem <= 3.5) intro = 'c' + Math.ceil(rem);
-    else intro = dotsFor(t / Math.max(0.1, L[0].t));
-  } else if (L[i + 1] && L[i + 1].t - L[i].t > 8 && t - L[i].t > 4) {
-    const f = (t - L[i].t) / (L[i + 1].t - L[i].t);
-    intro = L[i + 1].t - t <= 3.5 ? 'c' + Math.ceil(L[i + 1].t - t) : dotsFor(f);
-  }
+  if (i === -1) intro = introFor(0, L[0].t);
+  else if (L[i + 1] && L[i + 1].t - L[i].t > 8 && t - L[i].t > 4) intro = introFor(L[i].t + 4, L[i + 1].t);
   setIntro(intro);
 }
 
