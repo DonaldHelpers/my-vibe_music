@@ -29,6 +29,17 @@ jobs:
       - name: Create Android project
         run: npx cap add android
 
+      - name: App icon
+        run: |
+          RES=android/app/src/main/res
+          # убираем адаптивную иконку по умолчанию, чтобы использовалась наша картинка
+          rm -f $RES/mipmap-anydpi-v26/ic_launcher.xml $RES/mipmap-anydpi-v26/ic_launcher_round.xml
+          for pair in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
+            D=${pair%%:*}; S=${pair##*:}
+            convert assets/icon.png -resize ${S}x${S} $RES/mipmap-$D/ic_launcher.png
+            cp $RES/mipmap-$D/ic_launcher.png $RES/mipmap-$D/ic_launcher_round.png
+          done
+
       - name: Set version from build number
         run: |
           VN="1.0.${GITHUB_RUN_NUMBER}"
