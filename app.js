@@ -678,13 +678,16 @@ async function getLyrics(t) {
       if (r.ok) data = await r.json();
     } catch { /* пробуем поиск */ }
   }
-  if (!data) {
+  // если точная запись без таймкодов — ищем синхронизированную версию в поиске
+  if (!data || !data.syncedLyrics) {
     try {
       const qs = new URLSearchParams({ track_name: t.title, ...(t.artist ? { artist_name: t.artist } : {}) });
       const r = await fetch('https://lrclib.net/api/search?' + qs);
       const arr = r.ok ? await r.json() : [];
-      data = arr.find((x) => x.syncedLyrics) || arr[0] || null;
-    } catch { /* текста нет */ }
+      const synced = arr.find((x) => x.syncedLyrics);
+      if (synced) data = synced;
+      else if (!data) data = arr[0] || null;
+    } catch { /* оставляем то, что уже нашли */ }
   }
   const res = data
     ? { synced: data.syncedLyrics ? parseLrc(data.syncedLyrics) : [], plain: data.plainLyrics || '' }
