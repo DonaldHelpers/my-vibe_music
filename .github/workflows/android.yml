@@ -1,3 +1,4 @@
+
 name: Android APK
 
 on:
@@ -34,7 +35,6 @@ jobs:
           command -v magick >/dev/null 2>&1 || command -v convert >/dev/null 2>&1 || (sudo apt-get update -y && sudo apt-get install -y imagemagick)
           RES=android/app/src/main/res
           if command -v magick >/dev/null 2>&1; then IM="magick"; else IM="convert"; fi
-          # убираем адаптивную иконку по умолчанию, чтобы использовалась наша картинка
           rm -f $RES/mipmap-anydpi-v26/ic_launcher.xml $RES/mipmap-anydpi-v26/ic_launcher_round.xml
           for pair in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
             D=${pair%%:*}; S=${pair##*:}
@@ -51,7 +51,7 @@ jobs:
       - name: Copy app files into the APK
         run: |
           mkdir -p www
-          cp index.html app.js styles.css updater.js www/
+          cp index.html app.js styles.css updater.js musoak.js www/
 
       - name: Native installer (download and install inside the app)
         run: |
@@ -162,7 +162,6 @@ jobs:
           import android.os.PowerManager;
           import androidx.core.app.NotificationCompat;
 
-          // Держит приложение активным, пока играет музыка (экран выключен или приложение свёрнуто)
           public class PlaybackService extends Service {
               static final String CH = "playback";
               static volatile boolean active = false;
@@ -267,7 +266,6 @@ jobs:
               @Override
               public void onPause() {
                   super.onPause();
-                  // при свёрнутом приложении не даём WebView остановить звук, пока играет служба
                   if (PlaybackService.active && getBridge() != null) getBridge().getWebView().onResume();
               }
           }
@@ -309,7 +307,6 @@ jobs:
         run: npx cap sync android
 
       - name: Use the fixed signing key
-        # Один и тот же ключ во всех сборках — тогда новая версия ставится поверх старой без удаления.
         env:
           KS: ${{ secrets.DEBUG_KEYSTORE_B64 }}
         run: |
