@@ -161,18 +161,38 @@ function findDuplicate(artist, title) {
 }
 
 /* ================= Обложка и исполнитель (iTunes) ================= */
-async function findItunes(t) {
-  const term = [t.artist, t.title].filter(Boolean).join(' ');
-  const qs = new URLSearchParams({ term, media: 'music', entity: 'song', limit: '5' });
+async function itunesSearch(term, country) {
+  const qs = new URLSearchParams({ term, country, media: 'music', entity: 'song', limit: '10' });
   const r = await fetch('https://itunes.apple.com/search?' + qs);
-  if (!r.ok) return null;
+  if (!r.ok) throw new Error('itunes ' + r.status);
   const j = await r.json();
+  return j.results || [];
+}
+
+// Ищем по «исполнитель + название», потом по одному названию; в российском и мировом каталоге
+async function findItunes(t) {
+  const terms = [...new Set([[t.artist, t.title].filter(Boolean).join(' '), t.title].filter(Boolean))];
   const want = norm(t.title);
-  const hit = (j.results || []).find((x) => {
+  const wantArtist = norm(t.artist);
+  const titleOk = (x) => {
     const n = norm(x.trackName);
-    return n && want && (n === want || n.includes(want) || want.includes(n));
-  });
-  if (!hit || !hit.artworkUrl100) return null;
+    return !!n && !!want && (n === want || n.includes(want) || want.includes(n));
+  };
+  const artistOk = (x) => {
+    if (!wantArtist) return true;
+    const a = norm(x.artistName);
+    return !!a && (a.includes(wantArtist) || wantArtist.includes(a));
+  };
+  let hit = null;
+  for (const term of terms) {
+    for (const country of ['RU', 'US']) {
+      const results = await itunesSearch(term, country);
+      hit = results.find((x) => x.artworkUrl100 && titleOk(x) && artistOk(x)) || null;
+      if (hit) break;
+    }
+    if (hit) break;
+  }
+  if (!hit) return null;
   return {
     thumb: hit.artworkUrl100.replace('100x100bb', '200x200bb'),   // для списков — легче
     cover: hit.artworkUrl100.replace('100x100bb', '400x400bb'),   // для полного плеера
@@ -183,7 +203,8 @@ async function findItunes(t) {
 async function enrich(t) {
   if (!t || t.lookedUp) return;
   let info = null;
-  try { info = await findItunes(t); } catch { /* нет сети */ }
+  try { info = await findItunes(t); }
+  catch { return; }          // сеть недоступна — попробуем при следующем открытии
   t.lookedUp = true;
   if (info) {
     t.thumb = info.thumb;
@@ -968,6 +989,11 @@ function init() {
     return blob ? trackFromRec(m, blob) : null;
   })).then((list) => {
     S.locals = list.filter(Boolean).sort((a, b) => b.addedAt - a.addedAt);
+    // один раз пересчитываем обложки у треков, у которых их не нашли раньше
+    if (store.get('coverV', 0) < 2) {
+      S.locals.forEach((t) => { if (!t.cover) t.lookedUp = false; });
+      store.set('coverV', 2);
+    }
     saveMeta();
     refreshAll();
     S.locals.filter((t) => !t.lookedUp).forEach((t) => enrich(t));

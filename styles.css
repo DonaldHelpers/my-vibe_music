@@ -18,7 +18,12 @@ html[data-theme="light"] {
   --line: #ececf0;
 }
 
-* { box-sizing: border-box; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+button:focus, label:focus-within, input:focus, select:focus, a:focus { outline: none; }
+/* прокрутка текста и очереди не тянет весь экран (нет «шторки» браузера) */
+.full, .lyrics, #pane-queue { overscroll-behavior: contain; }
+.full { touch-action: pan-y; }
+.lyrics { touch-action: pan-y; }
 [hidden] { display: none !important; }
 html, body { margin: 0; background: var(--bg); color: var(--text);
   font: 15px/1.35 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; -webkit-text-size-adjust: 100%; }
