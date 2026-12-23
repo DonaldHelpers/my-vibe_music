@@ -233,6 +233,7 @@ function rowHTML(t, i, opts) {
 
 function renderList(container, list, opts = {}) {
   container._list = list;
+  if (container.id === 'queue-list') $('#queue-count').textContent = list.length;
   if (!list.length) {
     container.innerHTML = opts.addButton
       ? `<button class="empty-add" data-add aria-label="Добавить треки"><i data-lucide="plus"></i></button>`
@@ -486,6 +487,7 @@ function onPlayState(playing) {
   const icon = playing ? 'pause' : 'play';
   setIcon($('#play'), icon);
   setIcon($('#mini-play'), icon);
+  setIcon($('#compact-play'), icon);
   cancelAnimationFrame(raf);
   if (playing) raf = requestAnimationFrame(frame);
   else tick();
@@ -544,6 +546,9 @@ function updateFull() {
   $('#full-title').textContent = t.title;
   $('#full-artist').textContent = t.artist;
   setCover($('#full-img'), $('#full-ph'), t, 'cover');
+  $('#compact-title').textContent = t.title;
+  $('#compact-artist').textContent = t.artist;
+  setCover($('#compact-img'), $('#compact-ph'), t, 'thumb');
   const bg = $('#full-bg');
   if (t.cover) { bg.src = t.cover; bg.hidden = false; } else { bg.removeAttribute('src'); bg.hidden = true; }
 }
@@ -672,13 +677,14 @@ function lyricsTick(time) {
   let i = -1;
   for (let k = 0; k < L.length && L[k].t <= t; k++) i = k;
   if (i !== lyr.active) {
-    if (lyr.active >= 0 && lyr.els[lyr.active]) lyr.els[lyr.active].parentElement.classList.remove('active');
     lyr.active = i;
-    if (i >= 0) {
-      const p = lyr.els[i].parentElement;
-      p.classList.add('active');
-      if (!$('#pane-lyrics').hidden) scrollLyricIntoView(p);
-    }
+    // спетые строки — белые, текущая — с заливкой, будущие — серые
+    lyr.els.forEach((span, k) => {
+      const p = span.parentElement;
+      p.classList.toggle('past', k < i);
+      p.classList.toggle('active', k === i);
+    });
+    if (i >= 0 && !$('#pane-lyrics').hidden) scrollLyricIntoView(lyr.els[i].parentElement);
   }
   if (i >= 0) {
     const a = L[i].t;
@@ -689,9 +695,10 @@ function lyricsTick(time) {
 }
 
 function scrollLyricIntoView(p) {
+  // .lyrics позиционирован, поэтому offsetTop отсчитывается от него
   const box = $('#lyrics');
-  const top = p.offsetTop - box.clientHeight / 2 + p.offsetHeight / 2;
-  box.scrollTo({ top, behavior: 'smooth' });
+  const top = p.offsetTop - box.clientHeight * 0.35;
+  box.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
 }
 
 /* ================= Эквалайзер ================= */
@@ -888,6 +895,9 @@ function init() {
 
   // полный плеер
   $('#full-close').addEventListener('click', closeFull);
+  $('#compact-close').addEventListener('click', closeFull);
+  $('#compact-play').addEventListener('click', togglePlay);
+  $('#compact-next').addEventListener('click', () => next());
   $('#play').addEventListener('click', togglePlay);
   $('#next').addEventListener('click', () => next());
   $('#prev').addEventListener('click', prev);

@@ -92,6 +92,19 @@
 <section id="full" class="full" hidden aria-label="Плеер">
   <img id="full-bg" class="full-bg" alt="" hidden>
   <div class="full-inner">
+    <div id="compact" class="compact">
+      <button id="compact-close" class="icon-btn" aria-label="Свернуть"><i data-lucide="chevron-down"></i></button>
+      <div class="cover-sm">
+        <img id="compact-img" alt="" hidden>
+        <span id="compact-ph" class="ph"><i data-lucide="music"></i></span>
+      </div>
+      <div class="compact-meta">
+        <span id="compact-title" class="title"></span>
+        <span id="compact-artist" class="sub"></span>
+      </div>
+      <button id="compact-play" class="icon-btn" aria-label="Играть"><i data-lucide="play"></i></button>
+      <button id="compact-next" class="icon-btn" aria-label="Вперёд"><i data-lucide="skip-forward"></i></button>
+    </div>
     <div class="full-top">
       <button id="full-close" class="icon-btn" aria-label="Свернуть"><i data-lucide="chevron-down"></i></button>
       <div class="full-top-text">
@@ -134,8 +147,9 @@
     </div>
 
     <div class="sheet">
+      <div class="handle" aria-hidden="true"></div>
       <div class="sheet-tabs" role="tablist">
-        <button data-pane="queue" class="active" role="tab">Очередь</button>
+        <button data-pane="queue" class="active" role="tab">Очередь <span id="queue-count" class="count">0</span></button>
         <button data-pane="lyrics" role="tab">Текст</button>
       </div>
       <div id="pane-lyrics" class="pane" hidden>
