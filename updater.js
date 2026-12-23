@@ -42,7 +42,11 @@
     btn.textContent = 'Обновить';
     btn.style.cssText = 'border:0;border-radius:10px;padding:8px 12px;background:#ff6b35;color:#fff;font-weight:600;';
     btn.addEventListener('click', () => {
-      native('Browser', 'open', { url }).catch(() => window.open(url, '_blank'));
+      // скачивание и окно установки делает нативный плагин; если его нет — откроем ссылку в браузере
+      btn.disabled = true;
+      btn.textContent = 'Скачиваю…';
+      native('ApkInstaller', 'downloadAndInstall', { url })
+        .catch(() => native('Browser', 'open', { url }).catch(() => window.open(url, '_blank')));
     });
 
     const close = document.createElement('button');
@@ -54,8 +58,6 @@
     bar.append(text, btn, close);
     document.body.appendChild(bar);
   }
-
-    function dbg() {}  // диагностика выключена
 
   async function check() {
     try {

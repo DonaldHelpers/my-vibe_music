@@ -53,6 +53,95 @@ jobs:
           mkdir -p www
           cp index.html app.js styles.css updater.js www/
 
+      - name: Native installer (download and install inside the app)
+        run: |
+          P=android/app/src/main/java/ru/vibemusic/app
+          mkdir -p "$P" android/app/src/main/res/xml
+          cat > "$P/ApkInstallerPlugin.java" <<'JAVA'
+          package ru.vibemusic.app;
+
+          import android.app.DownloadManager;
+          import android.content.BroadcastReceiver;
+          import android.content.Context;
+          import android.content.Intent;
+          import android.content.IntentFilter;
+          import android.net.Uri;
+          import android.os.Build;
+          import android.os.Environment;
+          import androidx.core.content.FileProvider;
+          import com.getcapacitor.Plugin;
+          import com.getcapacitor.PluginCall;
+          import com.getcapacitor.PluginMethod;
+          import com.getcapacitor.annotation.CapacitorPlugin;
+          import java.io.File;
+
+          @CapacitorPlugin(name = "ApkInstaller")
+          public class ApkInstallerPlugin extends Plugin {
+              @PluginMethod
+              public void downloadAndInstall(PluginCall call) {
+                  String url = call.getString("url");
+                  if (url == null) { call.reject("no url"); return; }
+                  final Context ctx = getContext();
+                  final File apk = new File(ctx.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "update.apk");
+                  if (apk.exists()) apk.delete();
+                  DownloadManager dm = (DownloadManager) ctx.getSystemService(Context.DOWNLOAD_SERVICE);
+                  DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
+                  req.setTitle("Vibe Music");
+                  req.setDescription("Обновление приложения");
+                  req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                  req.setDestinationInExternalFilesDir(ctx, Environment.DIRECTORY_DOWNLOADS, "update.apk");
+                  final long id = dm.enqueue(req);
+                  BroadcastReceiver rcv = new BroadcastReceiver() {
+                      @Override
+                      public void onReceive(Context c, Intent i) {
+                          if (i.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1) != id) return;
+                          try { c.unregisterReceiver(this); } catch (Exception ignored) { }
+                          Uri uri = FileProvider.getUriForFile(c, c.getPackageName() + ".fileprovider", apk);
+                          Intent install = new Intent(Intent.ACTION_VIEW);
+                          install.setDataAndType(uri, "application/vnd.android.package-archive");
+                          install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                          c.startActivity(install);
+                      }
+                  };
+                  IntentFilter f = new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE);
+                  if (Build.VERSION.SDK_INT >= 34) ctx.registerReceiver(rcv, f, Context.RECEIVER_EXPORTED);
+                  else ctx.registerReceiver(rcv, f);
+                  call.resolve();
+              }
+          }
+          JAVA
+          cat > "$P/MainActivity.java" <<'JAVA'
+          package ru.vibemusic.app;
+
+          import android.os.Bundle;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  registerPlugin(ApkInstallerPlugin.class);
+                  super.onCreate(savedInstanceState);
+              }
+          }
+          JAVA
+          cat > android/app/src/main/res/xml/file_paths.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <paths>
+              <external-files-path name="downloads" path="Download/" />
+          </paths>
+          XML
+          python3 - <<'PY'
+          import re
+          p = 'android/app/src/main/AndroidManifest.xml'
+          s = open(p, encoding='utf-8').read()
+          s = re.sub(r'(<manifest[^>]*>)', r'\1\n    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />', s, count=1)
+          prov = '<provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.fileprovider" android:exported="false" android:grantUriPermissions="true"><meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" /></provider>'
+          assert '</application>' in s
+          s = s.replace('</application>', prov + '\n    </application>', 1)
+          open(p, 'w', encoding='utf-8').write(s)
+          print('native installer added')
+          PY
+
       - name: Sync Capacitor
         run: npx cap sync android
 
