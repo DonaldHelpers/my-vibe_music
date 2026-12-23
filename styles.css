@@ -144,7 +144,11 @@ html[data-theme="light"] .full::after { background: linear-gradient(180deg, rgba
 /* bottom sheet: queue / lyrics */
 .sheet { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--surface); border-radius: 18px 18px 0 0;
   margin: 0 -20px calc(-1 * (env(safe-area-inset-bottom) + 12px)); padding: 10px 16px 0; }
-.handle { width: 40px; height: 5px; border-radius: 3px; background: var(--muted); opacity: .5; margin: 0 auto 8px; flex: none; }
+.sheet-grip { flex: none; height: 26px; margin: -6px -16px 2px; display: flex; align-items: center; justify-content: center;
+  touch-action: none; cursor: grab; user-select: none; }
+.handle { width: 40px; height: 5px; border-radius: 3px; background: var(--muted); opacity: .5; display: block; }
+.sheet.dragging { transition: none; }
+.sheet { transition: transform .25s ease; }
 .sheet-tabs { display: flex; border-bottom: 1px solid var(--line); margin-bottom: 10px; flex: none; }
 .sheet-tabs button { flex: 1; height: 42px; color: var(--muted); font-weight: 600; font-size: 16px; position: relative;
   display: flex; align-items: center; justify-content: center; gap: 8px; }

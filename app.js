@@ -611,6 +611,36 @@ function closeFull() {
   }
 }
 
+// Полоска над вкладками: тянем вниз — текст закрывается, открывается плеер с обложкой
+function bindSheetGrip() {
+  const grip = $('#sheet-handle');
+  const sheet = grip && grip.parentElement;
+  if (!grip || !sheet) return;
+  let startY = null;
+  let dy = 0;
+  grip.addEventListener('pointerdown', (e) => {
+    startY = e.clientY;
+    dy = 0;
+    grip.setPointerCapture(e.pointerId);
+    sheet.classList.add('dragging');
+  });
+  grip.addEventListener('pointermove', (e) => {
+    if (startY === null) return;
+    dy = Math.max(0, e.clientY - startY);
+    sheet.style.transform = `translateY(${dy}px)`;
+  });
+  const end = () => {
+    if (startY === null) return;
+    const close = dy > 60 && $('#full').classList.contains('lyrics-mode');
+    startY = null;
+    sheet.classList.remove('dragging');
+    sheet.style.transform = '';
+    if (close) setPane('queue');
+  };
+  grip.addEventListener('pointerup', end);
+  grip.addEventListener('pointercancel', end);
+}
+
 function setPane(name) {
   $$('[data-pane]').forEach((b) => b.classList.toggle('active', b.dataset.pane === name));
   $('#pane-lyrics').hidden = name !== 'lyrics';
@@ -961,6 +991,7 @@ function init() {
   $('#full-lyrics').addEventListener('click', () => setPane('lyrics'));
   $('#full-eq').addEventListener('click', () => { buildEq(); $('#eq-modal').hidden = false; });
   $$('[data-pane]').forEach((b) => b.addEventListener('click', () => setPane(b.dataset.pane)));
+  bindSheetGrip();
 
   const seek = $('#seek');
   seek.addEventListener('pointerdown', () => { seekDragging = true; });
