@@ -357,7 +357,7 @@ async function loadNewReleases() {
     }
   }
   head.hidden = false;
-  head.textContent = 'Новинки на Audius';
+  head.textContent = 'Новинки на VM';
   renderList(box, newCache);
 }
 function searchAudius(q) {
