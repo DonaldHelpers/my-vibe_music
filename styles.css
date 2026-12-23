@@ -219,5 +219,5 @@ html[data-theme="light"] .full::after { background: linear-gradient(180deg, rgba
 #intro { position: fixed; inset: 0; display: grid; place-items: center; background: #0b0b0d; z-index: 10000; transition: opacity .4s; }
 #intro.gone { opacity: 0; pointer-events: none; }
 #intro .intro-bars { position: relative; width: 200px; height: 160px; }
-#intro .intro-bars i { position: absolute; bottom: 0; left: 0; width: 26px; height: 20px; border-radius: 13px; background: #ff6b35; }
+#intro .intro-bars i { position: absolute; top: 50%; transform: translateY(-50%); left: 0; width: 26px; height: 20px; border-radius: 13px; background: #ff6b35; }
 #intro .intro-bars i:nth-child(2n) { background: #e8e8e8; }
