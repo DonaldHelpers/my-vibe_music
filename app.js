@@ -315,6 +315,19 @@ async function audiusSearch(q) {
     } catch (e) { lastErr = e; }
   }
   if (!items) throw lastErr || new Error('bad response');
+  return toTracks(items);
+}
+
+// Новинки Audius: показываются, когда строка поиска пустая
+async function audiusNew() {
+  const r = await fetch(`${AUDIUS}/tracks/best_new_releases?${new URLSearchParams({ limit: '20', app_name: AUDIUS_APP })}`);
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const j = await r.json();
+  const d = j.data;
+  return toTracks(Array.isArray(d) ? d : (d && Array.isArray(d.tracks) ? d.tracks : []));
+}
+
+function toTracks(items) {
   return items.filter((x) => x && x.id && x.title).map((x) => ({
     id: 'audius-' + x.id,
     aid: x.id,
@@ -331,10 +344,26 @@ async function audiusSearch(q) {
 }
 
 let auditTimer = null, auditSeq = 0;
+let newCache = null;
+async function loadNewReleases() {
+  const box = $('#audius'), head = $('#audius-title');
+  if (!newCache) {
+    try { newCache = await audiusNew(); }
+    catch {
+      head.hidden = false;
+      head.textContent = 'Новинки: нет связи с сервером';
+      box._list = []; box.innerHTML = '';
+      return;
+    }
+  }
+  head.hidden = false;
+  head.textContent = 'Новинки на Audius';
+  renderList(box, newCache);
+}
 function searchAudius(q) {
   clearTimeout(auditTimer);
   const box = $('#audius'), head = $('#audius-title');
-  if (q.length < 2) { box._list = []; box.innerHTML = ''; head.hidden = true; return; }
+  if (q.length < 2) { clearTimeout(auditTimer); loadNewReleases(); return; }
   auditTimer = setTimeout(async () => {
     const seq = ++auditSeq;
     let list = [], failed = false;
