@@ -265,7 +265,7 @@ jobs:
               }
 
               @Override
-              protected void onPause() {
+              public void onPause() {
                   super.onPause();
                   // при свёрнутом приложении не даём WebView остановить звук, пока играет служба
                   if (PlaybackService.active && getBridge() != null) getBridge().getWebView().onResume();
