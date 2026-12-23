@@ -71,6 +71,28 @@ jobs:
             echo "DEBUG_KEYSTORE_B64 not set: using a random key (updates will not install over old builds)"
           fi
 
+      - name: Point debug signing at the fixed keystore
+        run: |
+          python3 - <<'PY'
+          import os
+          p = 'android/app/build.gradle'
+          s = open(p, encoding='utf-8').read()
+          block = '''android {
+              signingConfigs {
+                  debug {
+                      storeFile file(System.getenv("HOME") + "/.android/debug.keystore")
+                      storePassword "android"
+                      keyAlias "androiddebugkey"
+                      keyPassword "android"
+                  }
+              }
+          '''
+          assert 'android {' in s
+          s = s.replace('android {', block, 1)
+          open(p, 'w', encoding='utf-8').write(s)
+          print('signing config injected')
+          PY
+
       - name: Build debug APK
         run: |
           cd android
