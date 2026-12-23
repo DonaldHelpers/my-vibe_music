@@ -297,11 +297,25 @@ const streamUrl = (aid) => `${AUDIUS}/tracks/${encodeURIComponent(aid)}/stream?a
 const artUrl = (x, size) => (x.artwork && (x.artwork[size] || x.artwork['480x480'] || x.artwork['150x150'])) || null;
 
 async function audiusSearch(q) {
-  const qs = new URLSearchParams({ query: q, limit: '15', app_name: AUDIUS_APP });
-  const r = await fetch(`${AUDIUS}/search/tracks?${qs}`);
-  if (!r.ok) throw new Error('audius ' + r.status);
-  const j = await r.json();
-  return (j.data || []).filter((x) => x && x.id && x.title).map((x) => ({
+  const params = { query: q, limit: '15', app_name: AUDIUS_APP };
+  // два варианта адреса поиска: пробуем по очереди
+  const attempts = [
+    `${AUDIUS}/tracks/search?${new URLSearchParams(params)}`,
+    `${AUDIUS}/search/full?${new URLSearchParams({ ...params, kind: 'tracks' })}`,
+  ];
+  let items = null, lastErr = null;
+  for (const url of attempts) {
+    try {
+      const r = await fetch(url);
+      if (!r.ok) { lastErr = new Error('HTTP ' + r.status); continue; }
+      const j = await r.json();
+      const d = j.data;
+      const arr = Array.isArray(d) ? d : (d && Array.isArray(d.tracks) ? d.tracks : null);
+      if (arr) { items = arr; break; }
+    } catch (e) { lastErr = e; }
+  }
+  if (!items) throw lastErr || new Error('bad response');
+  return items.filter((x) => x && x.id && x.title).map((x) => ({
     id: 'audius-' + x.id,
     aid: x.id,
     remote: true,
@@ -323,10 +337,12 @@ function searchAudius(q) {
   if (q.length < 2) { box._list = []; box.innerHTML = ''; head.hidden = true; return; }
   auditTimer = setTimeout(async () => {
     const seq = ++auditSeq;
-    let list = [];
-    try { list = await audiusSearch(q); } catch { list = []; }
+    let list = [], failed = false;
+    try { list = await audiusSearch(q); } catch { failed = true; }
     if (seq !== auditSeq) return;             // ответ устарел — пришёл новый запрос
-    head.hidden = !list.length;
+    head.hidden = false;
+    head.textContent = failed ? 'В Audius: нет связи с сервером'
+      : list.length ? 'В Audius' : 'В Audius: ничего не найдено';
     renderList(box, list);
   }, 450);
 }
