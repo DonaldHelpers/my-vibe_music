@@ -43,6 +43,19 @@ jobs:
       - name: Sync Capacitor
         run: npx cap sync android
 
+      - name: Use the fixed signing key
+        # Один и тот же ключ во всех сборках — тогда новая версия ставится поверх старой без удаления.
+        env:
+          KS: ${{ secrets.DEBUG_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS" ]; then
+            mkdir -p ~/.android
+            printf '%s' "$KS" | base64 -d > ~/.android/debug.keystore
+            echo "Fixed signing key applied"
+          else
+            echo "DEBUG_KEYSTORE_B64 not set: using a random key (updates will not install over old builds)"
+          fi
+
       - name: Build debug APK
         run: |
           cd android
