@@ -441,6 +441,8 @@ let mainGain = null;           // громкость основного трек
 let fading = null;             // уходящий трек при сведении
 
 function ensureAudio() {
+  // В APK звук идёт напрямую через плеер: через Web Audio в фоне он хрипит
+  if (isNative()) return;
   if (!ac) {
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (!Ctx) return;
@@ -487,7 +489,7 @@ function loadAndPlay(t) {
   try { ensureAudio(); } catch { /* без эквалайзера */ }
   stopFade();
   resetMainGain();
-  audio.crossOrigin = t.remote ? 'anonymous' : null;   // нужно для эквалайзера у потоков Audius
+  audio.crossOrigin = t.remote && !isNative() ? 'anonymous' : null;   // CORS нужен только для эквалайзера в браузере
   audio.src = t.src;
   audio.play().catch(() => {});
   onTrackChanged();
@@ -572,6 +574,7 @@ function frame() {
 
 /* ================= Фон и экран блокировки (только в APK) ================= */
 const isNative = () => !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+if (isNative()) document.documentElement.classList.add('native');
 function nativeCall(plugin, method, opts) {
   const c = window.Capacitor;
   if (!c) return;

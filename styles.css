@@ -221,3 +221,6 @@ html[data-theme="light"] .full::after { background: linear-gradient(180deg, rgba
 #intro .intro-bars { position: relative; width: 200px; height: 160px; }
 #intro .intro-bars i { position: absolute; top: 50%; transform: translateY(-50%); left: 0; width: 26px; height: 20px; border-radius: 13px; background: #ff6b35; }
 #intro .intro-bars i:nth-child(2n) { background: #e8e8e8; }
+
+/* в APK эквалайзер отключён: через Web Audio звук в фоне хрипит */
+.native #full-eq { display: none; }
