@@ -212,3 +212,5 @@ html[data-theme="light"] .full::after { background: linear-gradient(180deg, rgba
   background: var(--text); color: var(--bg); padding: 8px 14px; border-radius: 10px; font-size: 14px;
   opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; z-index: 60; max-width: calc(100% - 32px); text-align: center; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+.sub-head { margin: 16px 4px 6px; color: var(--muted); font-size: 13px; }

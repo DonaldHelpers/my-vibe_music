@@ -287,7 +287,66 @@ function renderLibrary() {
     ? S.locals.filter((t) => (t.title + ' ' + t.artist).toLowerCase().includes(q))
     : S.locals;
   renderList($('#library'), list, { remove: true, addButton: !S.locals.length });
+  searchAudius(q);
 }
+
+/* ================= Audius (открытый каталог треков) ================= */
+const AUDIUS = 'https://api.audius.co/v1';
+const AUDIUS_APP = 'VibeMusic';
+const streamUrl = (aid) => `${AUDIUS}/tracks/${encodeURIComponent(aid)}/stream?app_name=${AUDIUS_APP}`;
+const artUrl = (x, size) => (x.artwork && (x.artwork[size] || x.artwork['480x480'] || x.artwork['150x150'])) || null;
+
+async function audiusSearch(q) {
+  const qs = new URLSearchParams({ query: q, limit: '15', app_name: AUDIUS_APP });
+  const r = await fetch(`${AUDIUS}/search/tracks?${qs}`);
+  if (!r.ok) throw new Error('audius ' + r.status);
+  const j = await r.json();
+  return (j.data || []).filter((x) => x && x.id && x.title).map((x) => ({
+    id: 'audius-' + x.id,
+    aid: x.id,
+    remote: true,
+    title: x.title,
+    artist: (x.user && x.user.name) || '',
+    duration: Number(x.duration) || 0,
+    thumb: artUrl(x, '150x150'),
+    cover: artUrl(x, '480x480'),
+    lookedUp: true,
+    addedAt: Date.now(),
+    src: streamUrl(x.id),
+  }));
+}
+
+let auditTimer = null, auditSeq = 0;
+function searchAudius(q) {
+  clearTimeout(auditTimer);
+  const box = $('#audius'), head = $('#audius-title');
+  if (q.length < 2) { box._list = []; box.innerHTML = ''; head.hidden = true; return; }
+  auditTimer = setTimeout(async () => {
+    const seq = ++auditSeq;
+    let list = [];
+    try { list = await audiusSearch(q); } catch { list = []; }
+    if (seq !== auditSeq) return;             // ответ устарел — пришёл новый запрос
+    head.hidden = !list.length;
+    renderList(box, list);
+  }, 450);
+}
+
+// Нажатие на результат Audius: трек сохраняется в библиотеку и начинает играть
+$('#audius').addEventListener('click', (e) => {
+  const list = $('#audius')._list || [];
+  const row = e.target.closest('.row[data-i]');
+  const fav = e.target.closest('[data-fav]');
+  const i = fav ? +fav.dataset.fav : row ? +row.dataset.i : -1;
+  const t = list[i];
+  if (!t) return;
+  if (!S.locals.some((x) => x.id === t.id)) {
+    S.locals.unshift({ ...t });
+    saveMeta();
+  }
+  if (fav) { toggleFav(S.locals.find((x) => x.id === t.id)); return; }
+  playList(list, i);
+  refreshAll();
+});
 
 function refreshAll() {
   renderLibrary();
@@ -428,6 +487,7 @@ function loadAndPlay(t) {
   try { ensureAudio(); } catch { /* без эквалайзера */ }
   stopFade();
   resetMainGain();
+  audio.crossOrigin = t.remote ? 'anonymous' : null;   // нужно для эквалайзера у потоков Audius
   audio.src = t.src;
   audio.play().catch(() => {});
   onTrackChanged();
@@ -561,6 +621,7 @@ function maybeCrossfade() {
   // уходящий трек продолжает играть отдельно и тихо гаснет
   const old = new Audio();
   old.src = audio.src;
+  old.crossOrigin = audio.crossOrigin;
   old.volume = audio.volume;
   old.currentTime = audio.currentTime;
   const g = ac.createGain();
@@ -573,6 +634,7 @@ function maybeCrossfade() {
   // следующий трек стартует тихо и нарастает
   P.idx = n;
   P.cur = P.list[n];
+  audio.crossOrigin = P.cur.remote ? 'anonymous' : null;
   audio.src = P.cur.src;
   audio.play().catch(() => {});
   mainGain.gain.cancelScheduledValues(now);
@@ -1095,6 +1157,7 @@ function init() {
   // Треки из прошлых визитов: метаданные + Blob
   const metas = store.get('tracks', []);
   Promise.all(metas.map(async (m) => {
+    if (m.remote) return { ...m, src: streamUrl(m.aid) };   // трек Audius: поток по ID, файла нет
     const blob = await getBlob(m.id);
     return blob ? trackFromRec(m, blob) : null;
   })).then((list) => {
