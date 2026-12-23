@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="ru" data-theme="dark">
 <head>
@@ -9,20 +10,24 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<div id="intro" aria-hidden="true"><div class="intro-bars"><i></i><i></i><i></i><i></i><i></i></div></div>
+
+<div id="intro" aria-hidden="true">
+  <div class="intro-bars"><i></i><i></i><i></i><i></i><i></i></div>
+</div>
+
 <script>
-// Заставка: полоски-волны собираются в логотип
 (() => {
   const el = document.getElementById('intro');
   if (!el) return;
   const bars = [...el.querySelectorAll('i')];
-  const L = [0, 43.2, 87, 130.5, 174];   // итоговые позиции полосок логотипа
-  const H = [52.4, 103, 160, 103, 52.4]; // итоговые высоты
+  const L = [0, 43.2, 87, 130.5, 174];
+  const H = [52.4, 103, 160, 103, 52.4];
   const WAVE = 900, GATHER = 800;
   const t0 = performance.now();
-  const startX = (i) => 87 + (i - 2) * 30;
+  const startX = i => 87 + (i - 2) * 30;
   const waveH = (t, i) => 30 + 100 * Math.abs(Math.sin(t / 150 + i * 1.1));
-  const ease = (k) => (k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2);
+  const ease = k => k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+
   function frame(now) {
     const t = now - t0;
     bars.forEach((b, i) => {
@@ -37,7 +42,10 @@
       }
     });
     if (t < WAVE + GATHER) requestAnimationFrame(frame);
-    else setTimeout(() => { el.classList.add('gone'); setTimeout(() => el.remove(), 500); }, 250);
+    else setTimeout(() => {
+      el.classList.add('gone');
+      setTimeout(() => el.remove(), 500);
+    }, 250);
   }
   requestAnimationFrame(frame);
 })();
@@ -69,7 +77,9 @@
       <i data-lucide="search"></i>
       <input id="filter" type="search" placeholder="Поиск" autocomplete="off" aria-label="Поиск">
     </div>
+
     <div id="library" class="list"></div>
+
     <p id="audius-title" class="sub-head" hidden>В Audius</p>
     <div id="audius" class="list"></div>
   </section>
@@ -87,18 +97,22 @@
         <button data-theme-set="auto" aria-label="Авто" title="Авто"><i data-lucide="monitor"></i></button>
       </div>
     </div>
+
     <div class="set col">
       <span>Акцент</span>
       <div id="set-accent" class="swatches"></div>
     </div>
+
     <div class="set col">
       <span>Сдвиг текста <b id="set-offset-val">0.0 с</b></span>
       <input id="set-offset" type="range" min="-3" max="3" step="0.1" value="0" aria-label="Сдвиг текста">
     </div>
+
     <div class="set">
       <span>Очистить избранное</span>
       <button id="clear-favs" class="icon-btn" aria-label="Очистить избранное" title="Очистить избранное"><i data-lucide="eraser"></i></button>
     </div>
+
     <div class="set">
       <span>Удалить все треки</span>
       <button id="clear-uploads" class="icon-btn danger" aria-label="Удалить все треки" title="Удалить все треки"><i data-lucide="trash-2"></i></button>
@@ -106,7 +120,7 @@
   </section>
 </main>
 
-<!-- мини-плеер -->
+<!-- Мини-плеер -->
 <div id="mini" class="mini" hidden>
   <button id="mini-open" class="mini-main" aria-label="Открыть плеер">
     <span class="cover-sm">
@@ -123,9 +137,10 @@
   <div class="mini-bar"><i id="mini-progress"></i></div>
 </div>
 
-<!-- полноэкранный плеер -->
+<!-- Полноэкранный плеер -->
 <section id="full" class="full" hidden aria-label="Плеер">
   <img id="full-bg" class="full-bg" alt="" hidden>
+
   <div class="full-inner">
     <div id="compact" class="compact">
       <button id="compact-close" class="icon-btn" aria-label="Свернуть"><i data-lucide="chevron-down"></i></button>
@@ -140,6 +155,7 @@
       <button id="compact-play" class="icon-btn" aria-label="Играть"><i data-lucide="play"></i></button>
       <button id="compact-next" class="icon-btn" aria-label="Вперёд"><i data-lucide="skip-forward"></i></button>
     </div>
+
     <div class="full-top">
       <button id="full-close" class="icon-btn" aria-label="Свернуть"><i data-lucide="chevron-down"></i></button>
       <div class="full-top-text">
@@ -170,7 +186,10 @@
 
     <div class="progress">
       <input id="seek" type="range" min="0" max="0" step="0.1" value="0" aria-label="Перемотка">
-      <div class="times"><span id="t-now">0:00</span><span id="t-dur">0:00</span></div>
+      <div class="times">
+        <span id="t-now">0:00</span>
+        <span id="t-dur">0:00</span>
+      </div>
     </div>
 
     <div class="controls">
@@ -182,15 +201,20 @@
     </div>
 
     <div class="sheet">
-      <div id="sheet-handle" class="sheet-grip" aria-label="Потяните вниз, чтобы вернуться к плееру"><span class="handle"></span></div>
+      <div id="sheet-handle" class="sheet-grip" aria-label="Потяните вниз, чтобы вернуться к плееру">
+        <span class="handle"></span>
+      </div>
+
       <div class="sheet-tabs" role="tablist">
         <button data-pane="queue" class="active" role="tab">Очередь <span id="queue-count" class="count">0</span></button>
         <button data-pane="lyrics" role="tab">Текст</button>
       </div>
+
       <div id="pane-lyrics" class="pane" hidden>
         <div id="lyrics-intro" class="intro" hidden></div>
         <div id="lyrics" class="lyrics"></div>
       </div>
+
       <div id="pane-queue" class="pane">
         <div id="queue-list" class="list"></div>
       </div>
@@ -207,12 +231,15 @@
       </div>
       <button id="eq-close" class="icon-btn" aria-label="Закрыть"><i data-lucide="x"></i></button>
     </div>
+
     <label class="band">
       <span class="hz">dB</span>
       <input id="eq-preamp" type="range" min="-12" max="12" step="0.5" value="0" aria-label="Усиление">
       <span id="eq-preamp-val" class="db">0</span>
     </label>
+
     <div id="eq-bands"></div>
+
     <div class="eq-foot">
       <button id="eq-reset" class="icon-btn" aria-label="Сброс" title="Сброс"><i data-lucide="rotate-ccw"></i></button>
     </div>
@@ -223,6 +250,8 @@
 
 <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
 <script src="app.js"></script>
+<script src="musoak.js"></script>
 <script src="updater.js"></script>
+
 </body>
 </html>
