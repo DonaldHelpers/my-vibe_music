@@ -5,6 +5,12 @@
   const cap = window.Capacitor;
   if (!cap || !cap.isNativePlatform || !cap.isNativePlatform()) return;
 
+  // Прямой вызов нативного плагина (без импорта JS-обёртки, которой на странице может не быть)
+  const native = (plugin, method, opts) => {
+    if (typeof cap.nativePromise === 'function') return cap.nativePromise(plugin, method, opts);
+    return cap.Plugins[plugin][method](opts);
+  };
+
   // сравнение версий вида 1.0.12
   const cmp = (a, b) => {
     const x = String(a).split('.').map(Number);
@@ -36,7 +42,7 @@
     btn.textContent = 'Обновить';
     btn.style.cssText = 'border:0;border-radius:10px;padding:8px 12px;background:#ff6b35;color:#fff;font-weight:600;';
     btn.addEventListener('click', () => {
-      cap.Plugins.Browser.open({ url }).catch(() => window.open(url, '_blank'));
+      native('Browser', 'open', { url }).catch(() => window.open(url, '_blank'));
     });
 
     const close = document.createElement('button');
@@ -51,7 +57,7 @@
 
   async function check() {
     try {
-      const info = await cap.Plugins.App.getInfo();          // versionName установленного APK
+      const info = await native('App', 'getInfo');           // versionName установленного APK
       const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
         headers: { Accept: 'application/vnd.github+json' },
       });
