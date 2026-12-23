@@ -153,12 +153,18 @@ html[data-theme="light"] .full::after { background: linear-gradient(180deg, rgba
   scroll-behavior: smooth; -webkit-overflow-scrolling: touch;
   mask-image: linear-gradient(transparent, #000 6%, #000 94%, transparent);
   -webkit-mask-image: linear-gradient(transparent, #000 6%, #000 94%, transparent); }
-.lyric { margin: 0 0 20px; font-size: 26px; font-weight: 700; line-height: 1.25; cursor: pointer; }
-.lyric span { color: var(--muted); }
-.lyric.past span { color: var(--text); }
-.lyric.active span {
-  background-image: linear-gradient(90deg, var(--text) var(--p, 0%), var(--muted) var(--p, 0%));
-  -webkit-background-clip: text; background-clip: text; color: transparent; }
+.lyric { margin: 0 0 18px; font-size: 24px; font-weight: 700; line-height: 1.25; cursor: pointer; }
+.lyric span { color: var(--muted); transition: color .25s ease; }
+.lyric.active span { color: var(--text); }
+/* индикатор: три точки в паузе и обратный отсчёт перед строкой, как в VK */
+.intro { flex: none; height: 44px; display: flex; align-items: center; justify-content: center; }
+.intro[hidden] { display: none !important; }
+.dots { display: inline-flex; gap: 6px; }
+.dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--text); opacity: .3; animation: blink 1.2s infinite; }
+.dots i:nth-child(2) { animation-delay: .2s; }
+.dots i:nth-child(3) { animation-delay: .4s; }
+@keyframes blink { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
+.count { font-size: 28px; font-weight: 700; color: var(--text); }
 .plain p { margin: 0 0 10px; color: var(--muted); font-size: 16px; }
 /* режим текста: компактная шапка, текст на весь экран */
 .compact { display: none; align-items: center; gap: 10px; }

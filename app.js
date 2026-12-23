@@ -670,9 +670,19 @@ async function loadLyrics(t) {
   }
 }
 
+let introState = '';
+function setIntro(s) {
+  if (s === introState) return;
+  introState = s;
+  const el = $('#lyrics-intro');
+  if (!s) { el.hidden = true; el.innerHTML = ''; return; }
+  el.hidden = false;
+  el.innerHTML = s === 'dots' ? '<span class="dots"><i></i><i></i><i></i></span>' : `<span class="count">${s}</span>`;
+}
+
 function lyricsTick(time) {
   const L = lyr.synced;
-  if (!L.length) return;
+  if (!L.length) { setIntro(''); return; }
   const t = time - settings.lyricOffset;
   let i = -1;
   for (let k = 0; k < L.length && L[k].t <= t; k++) i = k;
@@ -686,12 +696,16 @@ function lyricsTick(time) {
     });
     if (i >= 0 && !$('#pane-lyrics').hidden) scrollLyricIntoView(lyr.els[i].parentElement);
   }
-  if (i >= 0) {
-    const a = L[i].t;
-    const b = L[i + 1] ? L[i + 1].t : a + 5;
-    const pct = clamp((t - a) / Math.max(0.1, b - a) * 100, 0, 100);
-    lyr.els[i].style.setProperty('--p', pct.toFixed(1) + '%');
+  // индикатор: интро до первой строки, паузы между куплетами
+  let intro = '';
+  if (i === -1) {
+    const rem = L[0].t - t;
+    if (rem > 3.5) intro = 'dots';
+    else if (rem > 0) intro = String(Math.ceil(rem));
+  } else if (L[i + 1] && L[i + 1].t - L[i].t > 8 && t - L[i].t > 4) {
+    intro = 'dots';
   }
+  setIntro(intro);
 }
 
 function scrollLyricIntoView(p) {
