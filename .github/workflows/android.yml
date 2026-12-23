@@ -63,7 +63,9 @@ jobs:
         run: |
           if [ -n "$KS" ]; then
             mkdir -p ~/.android
-            printf '%s' "$KS" | base64 -d > ~/.android/debug.keystore
+            echo "secret length: ${#KS}"
+            printf '%s' "$KS" | base64 -d > ~/.android/debug.keystore || { echo "base64 FAILED"; exit 1; }
+            keytool -list -v -keystore ~/.android/debug.keystore -storepass android 2>&1 | grep SHA256 || { echo "keystore READ FAILED"; exit 1; }
             echo "Fixed signing key applied"
           else
             echo "DEBUG_KEYSTORE_B64 not set: using a random key (updates will not install over old builds)"
