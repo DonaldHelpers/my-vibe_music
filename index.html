@@ -3,35 +3,32 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#0b0b10">
+  <meta name="theme-color" content="#000000">
   <title>Vibe Music</title>
-  <meta name="description" content="Музыкальный плеер для ваших треков: обложки, синхронизированный текст, эквалайзер">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎵</text></svg>">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 
 <header class="topbar">
-  <div class="brand"><span class="logo">♪</span><span><b>Vibe</b>Music</span></div>
-  <button id="theme-btn" class="icon-btn" aria-label="Сменить тему" title="Тема">◐</button>
+  <h1>Музыка</h1>
+  <label class="icon-btn" aria-label="Добавить треки" title="Добавить">
+    <input id="file-input" type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.oga,.flac,.opus" multiple hidden>
+    <i data-lucide="plus"></i>
+  </label>
 </header>
 
 <nav class="tabs" aria-label="Разделы">
-  <button class="tab active" data-view="library">Мои треки</button>
-  <button class="tab" data-view="favorites">Избранное</button>
-  <button class="tab" data-view="settings">Настройки</button>
+  <button class="tab active" data-view="library" aria-label="Треки" title="Треки"><i data-lucide="music"></i></button>
+  <button class="tab" data-view="favorites" aria-label="Избранное" title="Избранное"><i data-lucide="heart"></i></button>
+  <button class="tab" data-view="settings" aria-label="Настройки" title="Настройки"><i data-lucide="settings"></i></button>
 </nav>
 
 <main>
   <section id="view-library" class="view active">
-    <label id="drop" class="drop">
-      <input id="file-input" type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.oga,.flac,.opus" multiple hidden>
-      <span class="drop-plus" aria-hidden="true">+</span>
-      <span class="drop-title">Добавить треки</span>
-      <span class="muted small">MP3, M4A, FLAC и другие. До 13 МБ и до 4 минут. Обложка и исполнитель подтянутся по названию файла.</span>
-    </label>
-    <div class="filter">
-      <input id="filter" type="search" placeholder="Поиск в моих треках" autocomplete="off">
+    <div class="search">
+      <i data-lucide="search"></i>
+      <input id="filter" type="search" placeholder="Поиск" autocomplete="off" aria-label="Поиск">
     </div>
     <div id="library" class="list"></div>
   </section>
@@ -41,55 +38,52 @@
   </section>
 
   <section id="view-settings" class="view">
-    <div class="settings">
-      <div class="set-row">
-        <label for="set-theme">Тема</label>
-        <select id="set-theme">
-          <option value="dark">Тёмная</option>
-          <option value="light">Светлая</option>
-          <option value="auto">Как в системе</option>
-        </select>
+    <div class="set">
+      <span>Тема</span>
+      <div class="seg" role="group" aria-label="Тема">
+        <button data-theme-set="dark" aria-label="Тёмная" title="Тёмная"><i data-lucide="moon"></i></button>
+        <button data-theme-set="light" aria-label="Светлая" title="Светлая"><i data-lucide="sun"></i></button>
+        <button data-theme-set="auto" aria-label="Авто" title="Авто"><i data-lucide="monitor"></i></button>
       </div>
-      <div class="set-row col">
-        <span>Акцентный цвет</span>
-        <div id="set-accent" class="swatches"></div>
-      </div>
-      <div class="set-row col">
-        <label for="set-offset">Сдвиг текста: <b id="set-offset-val">0.0 с</b></label>
-        <input id="set-offset" type="range" min="-3" max="3" step="0.1" value="0">
-        <p class="muted small">Если строки опережают или отстают от голоса, сдвиньте текст.</p>
-      </div>
-      <div class="set-row">
-        <label for="set-viz">Визуализатор</label>
-        <input id="set-viz" type="checkbox">
-      </div>
-      <div class="set-row col">
-        <span>Данные</span>
-        <div class="row-btns">
-          <button id="clear-favs" class="btn">Очистить избранное</button>
-          <button id="clear-uploads" class="btn danger">Удалить все мои треки</button>
-        </div>
-      </div>
-      <p class="muted small">Файлы хранятся только в этом браузере. Обложки и исполнители ищутся в iTunes по названию файла, тексты берутся из LRCLIB.</p>
+    </div>
+    <div class="set col">
+      <span>Акцент</span>
+      <div id="set-accent" class="swatches"></div>
+    </div>
+    <div class="set col">
+      <span>Сдвиг текста <b id="set-offset-val">0.0 с</b></span>
+      <input id="set-offset" type="range" min="-3" max="3" step="0.1" value="0" aria-label="Сдвиг текста">
+    </div>
+    <div class="set">
+      <span>Визуализатор</span>
+      <input id="set-viz" type="checkbox" aria-label="Визуализатор">
+    </div>
+    <div class="set">
+      <span>Очистить избранное</span>
+      <button id="clear-favs" class="icon-btn" aria-label="Очистить избранное" title="Очистить избранное"><i data-lucide="eraser"></i></button>
+    </div>
+    <div class="set">
+      <span>Удалить все треки</span>
+      <button id="clear-uploads" class="icon-btn danger" aria-label="Удалить все треки" title="Удалить все треки"><i data-lucide="trash-2"></i></button>
     </div>
   </section>
 </main>
 
 <footer id="player" class="player">
   <div class="np">
-    <button id="np-open" class="np-cover" aria-label="Открыть текст и очередь">
+    <button id="np-open" class="np-cover" aria-label="Текст и очередь">
       <img id="np-img" alt="" hidden>
-      <div id="np-ph" class="cover-ph">♪</div>
+      <span id="np-ph" class="ph"><i data-lucide="music"></i></span>
     </button>
     <div class="np-meta">
-      <div id="np-title" class="np-title">Ничего не играет</div>
+      <div id="np-title" class="np-title"></div>
       <div id="np-artist" class="np-artist"></div>
     </div>
   </div>
   <div class="btns">
-    <button id="prev" class="icon-btn" aria-label="Назад">⏮</button>
-    <button id="play" class="play-btn" aria-label="Играть">▶</button>
-    <button id="next" class="icon-btn" aria-label="Вперёд">⏭</button>
+    <button id="prev" class="icon-btn" aria-label="Назад"><i data-lucide="skip-back"></i></button>
+    <button id="play" class="play-btn" aria-label="Играть"><i data-lucide="play"></i></button>
+    <button id="next" class="icon-btn" aria-label="Вперёд"><i data-lucide="skip-forward"></i></button>
   </div>
   <div class="seekrow">
     <span id="t-now">0:00</span>
@@ -97,12 +91,12 @@
     <span id="t-dur">0:00</span>
   </div>
   <div class="extras">
-    <button id="np-like" class="icon-btn fav" aria-label="В избранное">♥</button>
-    <button id="btn-lyrics" class="icon-btn" aria-label="Текст песни">Aa</button>
-    <button id="btn-queue" class="icon-btn" aria-label="Очередь">☰</button>
-    <button id="btn-eq" class="icon-btn" aria-label="Эквалайзер">⎍</button>
-    <button id="shuffle" class="icon-btn" aria-label="Перемешать">⤮</button>
-    <button id="repeat" class="icon-btn" aria-label="Повтор">↻</button>
+    <button id="np-like" class="icon-btn" aria-label="В избранное"><i data-lucide="heart"></i></button>
+    <button id="btn-lyrics" class="icon-btn" aria-label="Текст"><i data-lucide="mic"></i></button>
+    <button id="btn-queue" class="icon-btn" aria-label="Очередь"><i data-lucide="list-music"></i></button>
+    <button id="btn-eq" class="icon-btn" aria-label="Эквалайзер"><i data-lucide="sliders-horizontal"></i></button>
+    <button id="shuffle" class="icon-btn" aria-label="Перемешать"><i data-lucide="shuffle"></i></button>
+    <button id="repeat" class="icon-btn" aria-label="Повтор"><i data-lucide="repeat"></i></button>
     <input id="volume" type="range" min="0" max="1" step="0.01" value="0.9" aria-label="Громкость">
   </div>
 </footer>
@@ -110,49 +104,48 @@
 <aside id="sheet" class="sheet" hidden>
   <div class="sheet-head">
     <div class="seg">
-      <button data-sheet="lyrics" class="active">Текст</button>
-      <button data-sheet="queue">Очередь</button>
+      <button data-sheet="lyrics" class="active" aria-label="Текст" title="Текст"><i data-lucide="mic"></i></button>
+      <button data-sheet="queue" aria-label="Очередь" title="Очередь"><i data-lucide="list-music"></i></button>
     </div>
-    <button id="sheet-close" class="icon-btn" aria-label="Закрыть">✕</button>
+    <button id="sheet-close" class="icon-btn" aria-label="Закрыть"><i data-lucide="x"></i></button>
   </div>
-  <div class="sheet-body">
-    <div id="sheet-lyrics" class="pane">
-      <div class="sheet-cover">
-        <img id="sheet-cover-img" alt="" hidden>
-        <div id="sheet-cover-ph" class="cover-ph">♪</div>
-      </div>
-      <canvas id="viz" class="viz"></canvas>
-      <div id="lyrics-box" class="lyrics"></div>
-      <p id="lyrics-note" class="muted small"></p>
+  <div id="sheet-lyrics" class="pane">
+    <div class="sheet-cover">
+      <img id="sheet-cover-img" alt="" hidden>
+      <span id="sheet-cover-ph" class="ph"><i data-lucide="music"></i></span>
     </div>
-    <div id="sheet-queue" class="pane" hidden>
-      <div id="queue-list" class="list"></div>
-    </div>
+    <canvas id="viz" class="viz"></canvas>
+    <div id="lyrics-box" class="lyrics"></div>
+  </div>
+  <div id="sheet-queue" class="pane" hidden>
+    <div id="queue-list" class="list"></div>
   </div>
 </aside>
 
 <div id="eq-modal" class="modal" hidden>
   <div class="modal-card">
     <div class="sheet-head">
-      <h2>Эквалайзер</h2>
-      <button id="eq-close" class="icon-btn" aria-label="Закрыть">✕</button>
+      <div class="eq-top">
+        <label class="set-inline"><input id="eq-on" type="checkbox" aria-label="Эквалайзер вкл."></label>
+        <select id="eq-preset" aria-label="Пресет"></select>
+      </div>
+      <button id="eq-close" class="icon-btn" aria-label="Закрыть"><i data-lucide="x"></i></button>
     </div>
-    <div class="eq-top">
-      <label class="switch"><input id="eq-on" type="checkbox"> Включён</label>
-      <select id="eq-preset" aria-label="Пресет"></select>
-      <button id="eq-reset" class="btn">Сброс</button>
-    </div>
-    <label class="band preamp">
-      <span class="hz">Усиление</span>
-      <input id="eq-preamp" type="range" min="-12" max="12" step="0.5" value="0">
-      <span id="eq-preamp-val" class="db">0 дБ</span>
+    <label class="band">
+      <span class="hz">dB</span>
+      <input id="eq-preamp" type="range" min="-12" max="12" step="0.5" value="0" aria-label="Усиление">
+      <span id="eq-preamp-val" class="db">0</span>
     </label>
-    <div id="eq-bands" class="bands"></div>
+    <div id="eq-bands"></div>
+    <div class="eq-foot">
+      <button id="eq-reset" class="icon-btn" aria-label="Сброс" title="Сброс"><i data-lucide="rotate-ccw"></i></button>
+    </div>
   </div>
 </div>
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

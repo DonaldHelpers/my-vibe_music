@@ -11,10 +11,16 @@ const fmt = (sec) => {
   const s = Math.floor(sec % 60);
   return `${m}:${String(s).padStart(2, '0')}`;
 };
-const fmtDb = (v) => `${v > 0 ? '+' : ''}${v} дБ`;
-const hueOf = (s) => [...String(s)].reduce((a, c) => a + c.charCodeAt(0), 0) % 360;
 const norm = (s) => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
-const artistOf = (t) => t.artist || 'Без исполнителя';
+
+// Иконки Lucide: заменяют <i data-lucide="..."> на svg
+function icons() {
+  if (window.lucide && window.lucide.createIcons) window.lucide.createIcons();
+}
+function setIcon(el, name) {
+  el.innerHTML = `<i data-lucide="${name}"></i>`;
+  icons();
+}
 
 const MAX_BYTES = 13 * 1024 * 1024;   // 13 МБ
 const MAX_SECONDS = 4 * 60;           // 4 минуты
@@ -44,10 +50,10 @@ const settings = { ...defaults, ...store.get('settings', {}) };
 settings.eq = { ...defaults.eq, ...(settings.eq || {}) };
 const saveSettings = () => store.set('settings', settings);
 
-// Избранное — список id треков
 const S = {
-  locals: [],                                   // все загруженные треки
+  locals: [],                                             // все треки
   favs: store.get('favs', []).filter((x) => typeof x === 'string'),
+  persistent: true,                                       // сохраняются ли файлы в IndexedDB
 };
 const lyrCache = new Map();
 
@@ -57,10 +63,12 @@ const DB = {
   open() {
     if (this._db) return Promise.resolve(this._db);
     return new Promise((resolve, reject) => {
+      if (!window.indexedDB) { reject(new Error('no idb')); return; }
       const req = indexedDB.open('vibe-music', 1);
       req.onupgradeneeded = () => req.result.createObjectStore('tracks', { keyPath: 'id' });
       req.onsuccess = () => resolve((this._db = req.result));
       req.onerror = () => reject(req.error);
+      req.onblocked = () => reject(new Error('blocked'));
     });
   },
   async run(mode, fn) {
@@ -70,7 +78,7 @@ const DB = {
       const req = fn(tx.objectStore('tracks'));
       tx.oncomplete = () => resolve(req ? req.result : undefined);
       tx.onerror = () => reject(tx.error);
-      tx.onabort = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error('abort'));
     });
   },
   put(rec) { return this.run('readwrite', (s) => s.put(rec)); },
@@ -87,20 +95,19 @@ function toast(msg) {
   el.textContent = msg;
   el.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 3200);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 3000);
 }
 
 /* ================= Имя файла → исполнитель и название ================= */
 function parseName(filename) {
   let s = filename.replace(/\.[^.]+$/, '').replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
-  // убираем мусор вроде (Official Video), [Lyrics], (Remastered 2011)
   s = s.replace(/[(\[][^)\]]*(official|video|lyrics?|audio|hd|hq|mv|clip|remaster\w*)[^)\]]*[)\]]/gi, '').trim();
   const m = s.match(/^(.+?)\s+[-–—]\s+(.+)$/);
   if (m) return { artist: m[1].trim(), title: m[2].trim() };
   return { artist: '', title: s };
 }
 
-/* ================= Поиск обложки и исполнителя (iTunes) ================= */
+/* ================= Обложка и исполнитель (iTunes) ================= */
 async function findItunes(t) {
   const term = [t.artist, t.title].filter(Boolean).join(' ');
   const qs = new URLSearchParams({ term, media: 'music', entity: 'song', limit: '5' });
@@ -119,42 +126,37 @@ async function findItunes(t) {
   };
 }
 
-// Не блокирует интерфейс: обложка и исполнитель появляются, когда ответ пришёл
 async function enrich(t) {
   if (!t || t.lookedUp) return;
   let info = null;
-  try { info = await findItunes(t); } catch { /* сеть недоступна */ }
+  try { info = await findItunes(t); } catch { /* нет сети */ }
   t.lookedUp = true;
   if (info) {
     if (info.cover) t.cover = info.cover;
     if (!t.artist && info.artist) t.artist = info.artist;
   }
-  try {
-    const rec = await DB.get(t.id);
-    if (rec) {
-      rec.cover = t.cover || null;
-      rec.artist = t.artist;
-      rec.lookedUp = true;
-      await DB.put(rec);
-    }
-  } catch { /* не критично */ }
+  if (S.persistent) {
+    try {
+      const rec = await DB.get(t.id);
+      if (rec) {
+        rec.cover = t.cover || null;
+        rec.artist = t.artist;
+        rec.lookedUp = true;
+        await DB.put(rec);
+      }
+    } catch { /* не критично */ }
+  }
   refreshAll();
   if (P.cur && P.cur.id === t.id) onTrackChanged();
 }
 
-/* ================= Списки треков ================= */
+/* ================= Списки ================= */
 const isFav = (t) => !!t && S.favs.includes(t.id);
 const favTracks = () => S.favs.map((id) => S.locals.find((l) => l.id === id)).filter(Boolean);
 
 function toggleFav(t) {
   if (!t) return;
-  if (isFav(t)) {
-    S.favs = S.favs.filter((x) => x !== t.id);
-    toast('Убрано из избранного');
-  } else {
-    S.favs = [...S.favs, t.id];
-    toast('Добавлено в избранное');
-  }
+  S.favs = isFav(t) ? S.favs.filter((x) => x !== t.id) : [...S.favs, t.id];
   store.set('favs', S.favs);
   refreshAll();
 }
@@ -163,16 +165,18 @@ function rowHTML(t, i, opts) {
   const cur = P.cur && P.cur.id === t.id ? ' is-current' : '';
   const cover = t.cover
     ? `<img loading="lazy" src="${esc(t.cover)}" alt="">`
-    : `<div class="cover-ph" style="--h:${hueOf(t.title)}">♪</div>`;
-  const del = opts.remove ? `<button class="icon-btn" data-del="${i}" aria-label="Удалить">✕</button>` : '';
+    : `<span class="ph"><i data-lucide="music"></i></span>`;
+  const del = opts.remove
+    ? `<button class="icon-btn" data-del="${i}" aria-label="Удалить"><i data-lucide="x"></i></button>`
+    : '';
   return `<div class="row${cur}" data-i="${i}" data-id="${esc(t.id)}">
-    <div class="cover">${cover}<span class="glyph">▶</span></div>
+    <div class="cover">${cover}</div>
     <div class="meta">
       <div class="title">${esc(t.title)}</div>
-      <div class="sub">${esc(artistOf(t))}</div>
+      <div class="sub">${esc(t.artist)}</div>
     </div>
     <span class="dur">${t.duration ? fmt(t.duration) : ''}</span>
-    <button class="icon-btn fav${isFav(t) ? ' on' : ''}" data-fav="${i}" aria-label="В избранное">♥</button>
+    <button class="icon-btn fav${isFav(t) ? ' on' : ''}" data-fav="${i}" aria-label="В избранное"><i data-lucide="heart"></i></button>
     ${del}
   </div>`;
 }
@@ -180,14 +184,18 @@ function rowHTML(t, i, opts) {
 function renderList(container, list, opts = {}) {
   container._list = list;
   if (!list.length) {
-    container.innerHTML = opts.empty ? `<p class="muted empty">${esc(opts.empty)}</p>` : '';
-    return;
+    container.innerHTML = opts.addButton
+      ? `<button class="empty-add" data-add aria-label="Добавить треки"><i data-lucide="plus"></i></button>`
+      : '';
+  } else {
+    container.innerHTML = list.map((t, i) => rowHTML(t, i, opts)).join('');
   }
-  container.innerHTML = list.map((t, i) => rowHTML(t, i, opts)).join('');
+  icons();
 }
 
 function bindList(container) {
   container.addEventListener('click', (e) => {
+    if (e.target.closest('[data-add]')) { $('#file-input').click(); return; }
     const list = container._list || [];
     const fav = e.target.closest('[data-fav]');
     if (fav) { toggleFav(list[+fav.dataset.fav]); return; }
@@ -206,20 +214,17 @@ function renderLibrary() {
   const list = q
     ? S.locals.filter((t) => (t.title + ' ' + t.artist).toLowerCase().includes(q))
     : S.locals;
-  renderList($('#library'), list, {
-    remove: true,
-    empty: S.locals.length ? 'Ничего не найдено' : 'Здесь пока пусто. Добавьте первые треки кнопкой выше.',
-  });
+  renderList($('#library'), list, { remove: true, addButton: !S.locals.length });
 }
 
 function refreshAll() {
   renderLibrary();
-  renderList($('#favs'), favTracks(), { empty: 'В избранном пока пусто. Нажмите ♥ у трека.' });
-  renderList($('#queue-list'), P.list, { empty: 'Очередь пуста' });
+  renderList($('#favs'), favTracks());
+  renderList($('#queue-list'), P.list);
   updateLikeBtn();
 }
 
-/* ================= Загруженные треки ================= */
+/* ================= Загрузка ================= */
 function localTrack(rec) {
   return {
     id: rec.id,
@@ -250,36 +255,41 @@ function probeDuration(file) {
 }
 
 async function addUploads(fileList) {
-  const pending = [];
+  const added = [];
+  let memoryOnly = 0;
   for (const f of Array.from(fileList || [])) {
     const isAudio = /^audio\//.test(f.type) || /\.(mp3|m4a|aac|wav|ogg|oga|flac|opus)$/i.test(f.name);
-    if (!isAudio) { toast(`«${f.name}» — это не аудиофайл`); continue; }
-    if (f.size > MAX_BYTES) { toast(`«${f.name}» больше 13 МБ`); continue; }
+    if (!isAudio) { toast('Это не аудиофайл'); continue; }
+    if (f.size > MAX_BYTES) { toast('Файл больше 13 МБ'); continue; }
     let dur = 0;
     try { dur = await probeDuration(f); }
-    catch { toast(`Не удалось прочитать «${f.name}»`); continue; }
-    if (dur > MAX_SECONDS) { toast(`«${f.name}» длиннее 4 минут`); continue; }
+    catch { toast('Не удалось прочитать файл'); continue; }
+    if (dur > MAX_SECONDS) { toast('Трек длиннее 4 минут'); continue; }
+
     const { artist, title } = parseName(f.name);
     const rec = {
       id: 'local-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8),
       title, artist, duration: dur, size: f.size, addedAt: Date.now(),
       blob: f, cover: null, lookedUp: false,
     };
-    try { await DB.put(rec); }
-    catch { toast('Не удалось сохранить файл в этом браузере'); continue; }
+    if (S.persistent) {
+      try { await DB.put(rec); }
+      catch { S.persistent = false; }
+    }
+    if (!S.persistent) memoryOnly++;
     const t = localTrack(rec);
     S.locals.unshift(t);
-    pending.push(t);
+    added.push(t);
   }
   refreshAll();
-  if (pending.length) toast(`Добавлено треков: ${pending.length}`);
-  // обложки ищем параллельно, не дожидаясь друг друга
-  pending.forEach((t) => enrich(t));
+  if (memoryOnly) toast('Браузер не сохраняет файлы: после закрытия страницы треки пропадут');
+  // обложки ищем параллельно
+  added.forEach((t) => enrich(t));
 }
 
 async function deleteTrack(t) {
   if (!t || !confirm(`Удалить «${t.title}»?`)) return;
-  try { await DB.del(t.id); } catch { /* ignore */ }
+  if (S.persistent) { try { await DB.del(t.id); } catch { /* ignore */ } }
   URL.revokeObjectURL(t.src);
   S.locals = S.locals.filter((l) => l.id !== t.id);
   if (S.favs.includes(t.id)) {
@@ -297,7 +307,7 @@ audio.preload = 'auto';
 audio.volume = settings.volume;
 const P = { cur: null, list: [], idx: -1, repeat: 'off', shuffle: false };
 
-// Web Audio: эквалайзер и анализатор. Треки свои, поэтому CORS не мешает.
+// Web Audio: эквалайзер и анализатор (треки свои, CORS не нужен)
 let ac = null, preGain = null, filters = [], analyser = null;
 
 function ensureAudio() {
@@ -341,15 +351,13 @@ audio.addEventListener('loadedmetadata', () => {
   if (!P.cur.duration && isFinite(audio.duration)) P.cur.duration = audio.duration;
   tick();
 });
-audio.addEventListener('error', () => {
-  if (P.cur) toast('Не удалось открыть файл');
-});
+audio.addEventListener('error', () => { if (P.cur) toast('Не удалось открыть файл'); });
 
 function loadAndPlay(t) {
   P.cur = t;
   try { ensureAudio(); } catch { /* без эквалайзера */ }
   audio.src = t.src;
-  audio.play().catch(() => { /* автозапуск заблокирован, нажмите play */ });
+  audio.play().catch(() => { /* автозапуск заблокирован */ });
   onTrackChanged();
 }
 
@@ -363,7 +371,7 @@ function playIndex(i) {
   if (i < 0 || i >= P.list.length) return;
   P.idx = i;
   loadAndPlay(P.list[i]);
-  renderList($('#queue-list'), P.list, { empty: 'Очередь пуста' });
+  renderList($('#queue-list'), P.list);
 }
 
 function nextIndex(auto) {
@@ -422,12 +430,11 @@ function stopPlayback() {
 }
 
 function resetNowPlaying() {
-  $('#np-title').textContent = 'Ничего не играет';
+  $('#np-title').textContent = '';
   $('#np-artist').textContent = '';
   setCover($('#np-img'), $('#np-ph'), null);
   setCover($('#sheet-cover-img'), $('#sheet-cover-ph'), null);
   $('#lyrics-box').innerHTML = '';
-  $('#lyrics-note').textContent = '';
   lyr.id = null; lyr.synced = []; lyr.els = []; lyr.active = -1;
   document.title = 'Vibe Music';
   updateLikeBtn();
@@ -440,8 +447,7 @@ function frame() {
 }
 
 function onPlayState(playing) {
-  $('#play').textContent = playing ? '❚❚' : '▶';
-  $('#play').setAttribute('aria-label', playing ? 'Пауза' : 'Играть');
+  setIcon($('#play'), playing ? 'pause' : 'play');
   cancelAnimationFrame(raf);
   if (playing) raf = requestAnimationFrame(frame);
   else tick();
@@ -473,7 +479,6 @@ function setCover(img, ph, t) {
     img.removeAttribute('src');
     img.hidden = true;
     ph.hidden = false;
-    ph.style.setProperty('--h', hueOf(t ? t.title : ''));
   }
 }
 
@@ -481,27 +486,27 @@ function onTrackChanged() {
   const t = P.cur;
   if (!t) return;
   $('#np-title').textContent = t.title;
-  $('#np-artist').textContent = artistOf(t);
+  $('#np-artist').textContent = t.artist;
   setCover($('#np-img'), $('#np-ph'), t);
   setCover($('#sheet-cover-img'), $('#sheet-cover-ph'), t);
-  document.title = `${t.title} — ${artistOf(t)} · Vibe Music`;
+  document.title = t.artist ? `${t.title} — ${t.artist}` : t.title;
   $$('.row').forEach((r) => r.classList.toggle('is-current', r.dataset.id === t.id));
-  renderList($('#queue-list'), P.list, { empty: 'Очередь пуста' });
+  renderList($('#queue-list'), P.list);
   updateLikeBtn();
   updateMediaSession(t);
-  $('#lyrics-note').textContent = 'Текст из LRCLIB. Синхронизация по полной длине файла.';
   loadLyrics(t);
 }
 
 function updateLikeBtn() {
-  $('#np-like').classList.toggle('on', !!P.cur && isFav(P.cur));
+  const on = !!P.cur && isFav(P.cur);
+  $('#np-like').classList.toggle('on', on);
 }
 
 function updateMediaSession(t) {
   if (!('mediaSession' in navigator)) return;
   navigator.mediaSession.metadata = new MediaMetadata({
     title: t.title,
-    artist: artistOf(t),
+    artist: t.artist,
     artwork: t.cover ? [{ src: t.cover, sizes: '600x600', type: 'image/jpeg' }] : [],
   });
 }
@@ -512,7 +517,7 @@ function seekBy(sec) {
   audio.currentTime = clamp(audio.currentTime + sec, 0, d || Infinity);
 }
 
-/* ================= Синхронизированный текст (LRCLIB) ================= */
+/* ================= Текст (LRCLIB) ================= */
 const lyr = { id: null, synced: [], els: [], active: -1 };
 
 function parseLrc(text) {
@@ -562,7 +567,8 @@ async function loadLyrics(t) {
   lyr.els = [];
   lyr.active = -1;
   const box = $('#lyrics-box');
-  box.innerHTML = '<p class="muted">Загружаем текст…</p>';
+  box.innerHTML = '';
+  box.onclick = null;
   const res = await getLyrics(t);
   if (lyr.id !== t.id) return;   // трек уже сменился
   if (res.synced.length) {
@@ -578,10 +584,6 @@ async function loadLyrics(t) {
     };
   } else if (res.plain) {
     box.innerHTML = `<div class="plain">${res.plain.split('\n').map((x) => `<p>${esc(x) || '&nbsp;'}</p>`).join('')}</div>`;
-    box.onclick = null;
-  } else {
-    box.innerHTML = '<p class="muted">Текст для этого трека не найден в LRCLIB</p>';
-    box.onclick = null;
   }
 }
 
@@ -662,16 +664,17 @@ function toggleSheet(pane) {
 function buildEq() {
   $('#eq-bands').innerHTML = BANDS.map((f, i) => {
     const v = settings.eq.gains[i];
-    const label = f >= 1000 ? `${f / 1000} кГц` : `${f} Гц`;
+    const label = f >= 1000 ? `${f / 1000}k` : `${f}`;
     return `<label class="band"><span class="hz">${label}</span>
-      <input type="range" min="-12" max="12" step="0.5" value="${v}" data-band="${i}">
-      <span class="db">${fmtDb(v)}</span></label>`;
+      <input type="range" min="-12" max="12" step="0.5" value="${v}" data-band="${i}" aria-label="${label} Гц">
+      <span class="db">${v > 0 ? '+' : ''}${v}</span></label>`;
   }).join('');
   $('#eq-preset').innerHTML = [...Object.keys(PRESETS), 'Своя']
     .map((n) => `<option${n === settings.eq.preset ? ' selected' : ''}>${n}</option>`).join('');
   $('#eq-preamp').value = settings.eq.preamp;
-  $('#eq-preamp-val').textContent = fmtDb(settings.eq.preamp);
+  $('#eq-preamp-val').textContent = `${settings.eq.preamp > 0 ? '+' : ''}${settings.eq.preamp}`;
   $('#eq-on').checked = settings.eq.on;
+  icons();
 }
 
 function bindEq() {
@@ -680,14 +683,14 @@ function bindEq() {
     if (i == null) return;
     settings.eq.gains[+i] = +e.target.value;
     settings.eq.preset = 'Своя';
-    e.target.nextElementSibling.textContent = fmtDb(+e.target.value);
+    e.target.nextElementSibling.textContent = `${+e.target.value > 0 ? '+' : ''}${e.target.value}`;
     $('#eq-preset').value = 'Своя';
     applyEq();
     saveSettings();
   });
   $('#eq-preamp').addEventListener('input', (e) => {
     settings.eq.preamp = +e.target.value;
-    $('#eq-preamp-val').textContent = fmtDb(settings.eq.preamp);
+    $('#eq-preamp-val').textContent = `${settings.eq.preamp > 0 ? '+' : ''}${settings.eq.preamp}`;
     applyEq();
     saveSettings();
   });
@@ -723,6 +726,7 @@ function applyTheme() {
     ? (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
     : settings.theme;
   document.documentElement.dataset.theme = theme;
+  $$('[data-theme-set]').forEach((b) => b.classList.toggle('active', b.dataset.themeSet === settings.theme));
 }
 
 function applyAccent() {
@@ -733,9 +737,12 @@ function applyAccent() {
 }
 
 function buildSettings() {
-  const sel = $('#set-theme');
-  sel.value = settings.theme;
-  sel.addEventListener('change', () => { settings.theme = sel.value; saveSettings(); applyTheme(); });
+  $$('[data-theme-set]').forEach((b) => b.addEventListener('click', () => {
+    settings.theme = b.dataset.themeSet;
+    saveSettings();
+    applyTheme();
+  }));
+  applyTheme();
 
   $('#set-accent').innerHTML = ACCENTS
     .map((c) => `<button class="swatch" data-c="${c}" style="background:${c}" aria-label="${c}"></button>`).join('');
@@ -769,8 +776,8 @@ function buildSettings() {
     refreshAll();
   });
   $('#clear-uploads').addEventListener('click', async () => {
-    if (!confirm('Удалить все загруженные треки?')) return;
-    try { await DB.clear(); } catch { /* ignore */ }
+    if (!confirm('Удалить все треки?')) return;
+    if (S.persistent) { try { await DB.clear(); } catch { /* ignore */ } }
     S.locals.forEach((l) => URL.revokeObjectURL(l.src));
     S.locals = [];
     S.favs = [];
@@ -816,36 +823,22 @@ function bindKeyboard() {
 
 /* ================= Инициализация ================= */
 function init() {
-  applyTheme();
   window.matchMedia('(prefers-color-scheme: light)').addEventListener?.('change', applyTheme);
 
-  // Вкладки и тема
   $$('.tab').forEach((b) => b.addEventListener('click', () => showView(b.dataset.view)));
-  $('#theme-btn').addEventListener('click', () => {
-    const order = ['dark', 'light', 'auto'];
-    settings.theme = order[(order.indexOf(settings.theme) + 1) % order.length];
-    saveSettings();
-    applyTheme();
-    $('#set-theme').value = settings.theme;
-    toast('Тема: ' + { dark: 'тёмная', light: 'светлая', auto: 'как в системе' }[settings.theme]);
-  });
 
-  // Библиотека
   $('#filter').addEventListener('input', renderLibrary);
   ['#library', '#favs', '#queue-list'].forEach((s) => bindList($(s)));
 
-  const fileInput = $('#file-input');
-  fileInput.addEventListener('change', (e) => { addUploads(e.target.files); e.target.value = ''; });
-  const drop = $('#drop');
-  drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
-  drop.addEventListener('dragleave', () => drop.classList.remove('over'));
-  drop.addEventListener('drop', (e) => {
+  $('#file-input').addEventListener('change', (e) => { addUploads(e.target.files); e.target.value = ''; });
+
+  // перетаскивание файлов на страницу
+  document.addEventListener('dragover', (e) => e.preventDefault());
+  document.addEventListener('drop', (e) => {
     e.preventDefault();
-    drop.classList.remove('over');
-    addUploads(e.dataTransfer.files);
+    if (e.dataTransfer && e.dataTransfer.files.length) addUploads(e.dataTransfer.files);
   });
 
-  // Плеер
   $('#play').addEventListener('click', togglePlay);
   $('#next').addEventListener('click', () => next());
   $('#prev').addEventListener('click', prev);
@@ -857,8 +850,7 @@ function init() {
     P.repeat = { off: 'all', all: 'one', one: 'off' }[P.repeat];
     const b = $('#repeat');
     b.classList.toggle('on', P.repeat !== 'off');
-    b.textContent = P.repeat === 'one' ? '↻1' : '↻';
-    b.title = { off: 'Повтор выключен', all: 'Повтор очереди', one: 'Повтор трека' }[P.repeat];
+    setIcon(b, P.repeat === 'one' ? 'repeat-1' : 'repeat');
   });
   $('#np-like').addEventListener('click', () => toggleFav(P.cur));
   $('#np-open').addEventListener('click', () => toggleSheet('lyrics'));
@@ -885,25 +877,27 @@ function init() {
   });
 
   bindEq();
+  buildEq();
   buildSettings();
   bindKeyboard();
   setupMediaSession();
   resetNowPlaying();
+  setIcon($('#play'), 'play');
+  setIcon($('#repeat'), 'repeat');
   $('#eq-modal').hidden = true;
+  showView('library');
+  refreshAll();
 
   // Треки из прошлых визитов
   DB.all()
     .then((recs) => {
       S.locals = (recs || []).sort((a, b) => b.addedAt - a.addedAt).map(localTrack);
       refreshAll();
-      // обложки для старых треков, которые ещё не искали
       S.locals.filter((t) => !t.lookedUp).forEach((t) => enrich(t));
     })
-    .catch(() => {
-      toast('Хранилище браузера недоступно, треки не сохранятся');
-      refreshAll();
-    });
-  refreshAll();
+    .catch(() => { S.persistent = false; });
 }
 
+// Иконки подгружаются с CDN; после загрузки страницы перерисовываем их
+window.addEventListener('load', icons);
 init();
