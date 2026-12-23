@@ -55,19 +55,31 @@
     document.body.appendChild(bar);
   }
 
+  // ВРЕМЕННО: строка внизу экрана с ходом проверки, чтобы понять, где она останавливается
+  function dbg(msg) {
+    const d = document.createElement('div');
+    d.textContent = '[upd] ' + msg;
+    d.style.cssText = 'position:fixed;left:8px;right:8px;bottom:8px;z-index:9999;background:#333;color:#fff;font:12px/1.3 sans-serif;padding:6px 8px;border-radius:8px;opacity:.92';
+    document.body.appendChild(d);
+    setTimeout(() => d.remove(), 20000);
+  }
+
   async function check() {
+    dbg('старт, native=' + (typeof cap.nativePromise));
     try {
       const info = await native('App', 'getInfo');           // versionName установленного APK
+      dbg('установлена ' + info.version);
       const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
         headers: { Accept: 'application/vnd.github+json' },
       });
-      if (!r.ok) return;
+      if (!r.ok) { dbg('GitHub ответил ' + r.status); return; }
       const rel = await r.json();
       const latest = String(rel.tag_name || '').replace(/^v/, '');
       const apk = (rel.assets || []).find((a) => a.name.endsWith('.apk'));
-      if (!latest || !apk || cmp(latest, info.version) <= 0) return;
+      dbg('последняя ' + latest + (apk ? '' : ', APK не найден'));
+      if (!latest || !apk || cmp(latest, info.version) <= 0) { dbg('обновлений нет'); return; }
       showBanner(apk.browser_download_url);
-    } catch { /* нет сети — молча пропускаем */ }
+    } catch (e) { dbg('ошибка: ' + (e && e.message || e)); }
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', check);
